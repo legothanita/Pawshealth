@@ -1,0 +1,84 @@
+// Finds cats and dogs in a picture, using Google's free MediaPipe models.
+// The models are downloaded once, then run inside the browser. No video is uploaded.
+
+// Keep this version: newer ones (seen in 1.5.0) send usage reports to Google.
+const LIBRARY = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21";
+const MODELS = "https://storage.googleapis.com/mediapipe-models";
+const FIND_MODEL = `${MODELS}/object_detector/efficientdet_lite2/float16/1/efficientdet_lite2.tflite`;
+const COMPARE_MODEL = `${MODELS}/image_embedder/mobilenet_v3_large/float32/1/mobilenet_v3_large.tflite`;
+const MIN_SCORE = 0.35; // lower finds more pets, but also makes more mistakes
+
+let loading = null;
+let finder;
+let comparer;
+
+export function load() {
+  loading ??= loadModels().catch(() => {
+    loading = null; // so the next try starts again
+    throw new Error("The pet detector could not be downloaded. Check your internet connection, then restart the camera.");
+  });
+  return loading;
+}
+
+async function loadModels() {
+  const { FilesetResolver, ObjectDetector, ImageEmbedder } = await import(`${LIBRARY}/vision_bundle.mjs`);
+  const files = await FilesetResolver.forVisionTasks(`${LIBRARY}/wasm`);
+  [finder, comparer] = await Promise.all([
+    ObjectDetector.createFromOptions(files, {
+      baseOptions: { modelAssetPath: FIND_MODEL },
+      categoryAllowlist: ["cat", "dog"],
+      scoreThreshold: MIN_SCORE,
+    }),
+    ImageEmbedder.createFromOptions(files, {
+      baseOptions: { modelAssetPath: COMPARE_MODEL },
+      l2Normalize: true,
+    }),
+  ]);
+}
+
+// Returns [{ species, score, box }]. Boxes use 0 to 1, so they fit any video size.
+export function findPets(source) {
+  const width = source.videoWidth || source.width;
+  const height = source.videoHeight || source.height;
+  const found = finder.detect(source).detections
+    .map(({ boundingBox: b, categories: [best] }) => ({
+      species: best.categoryName,
+      score: best.score,
+      box: { x: b.originX / width, y: b.originY / height, w: b.width / width, h: b.height / height },
+    }))
+    .sort((a, b) => b.score - a.score);
+  // One animal is sometimes reported as both a cat and a dog. Keep the surer answer.
+  return found.filter((pet, i) => !found.slice(0, i).some((other) => sameness(pet.box, other.box) > 0.6));
+}
+
+// Turns a picture into a list of numbers. Similar-looking pets get similar numbers.
+export function describe(picture) {
+  return Float32Array.from(comparer.embed(picture).embeddings[0].floatEmbedding);
+}
+
+export function crop(source, box) {
+  const width = source.videoWidth || source.width;
+  const height = source.videoHeight || source.height;
+  const left = Math.max(0, box.x) * width;
+  const top = Math.max(0, box.y) * height;
+  const w = Math.max(1, Math.min(1, box.x + box.w) * width - left);
+  const h = Math.max(1, Math.min(1, box.y + box.h) * height - top);
+  const scale = Math.min(1, 320 / Math.max(w, h));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(w * scale));
+  canvas.height = Math.max(1, Math.round(h * scale));
+  canvas.getContext("2d").drawImage(source, left, top, w, h, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+export function shared(a, b) {
+  const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+  const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+  return w > 0 && h > 0 ? w * h : 0;
+}
+
+// 1 means the two boxes are identical, 0 means they don't touch.
+export function sameness(a, b) {
+  const both = shared(a, b);
+  return both / (a.w * a.h + b.w * b.h - both);
+}

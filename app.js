@@ -1,12 +1,18 @@
 // Draws the page and reacts to clicks.
 import * as storage from "./storage.js";
 import * as camera from "./camera.js";
+import * as areaTool from "./areas.js";
+import * as watch from "./watch.js";
+import { isLongEnough } from "./visits.js";
+import { canDetect, whoIsIt } from "./recognizer.js";
 
 const $ = (id) => document.getElementById(id);
 const VERB = { eat: "ate", poop: "pooped" };
+const PLACE = { eat: "at the food area", toilet: "at the toilet area" }; // for visits the camera saw
 
 let pets = [];
 let events = [];
+let areas = storage.getAreas();
 let newPhoto = null;
 const drafts = new Map(); // pet id -> note being typed, so redrawing never loses it
 
@@ -45,9 +51,21 @@ function ago(ms) {
   return `${Math.floor(minutes / 1440)} days ago`;
 }
 
-function lastTime(pet, type) {
-  const event = events.find((e) => e.pet_id === pet.id && e.type === type); // newest first
-  return event ? ago(event.created_at) : "nothing in 7 days";
+function howLong(seconds) {
+  if (seconds < 60) return `${seconds} s`;
+  const rest = seconds % 60;
+  return `${Math.floor(seconds / 60)} min${rest ? ` ${rest} s` : ""}`;
+}
+
+// For example "20 min ago. Today: 3 times, 12 min 5 s"
+function summary(pet, types) {
+  const own = events.filter((e) => e.pet_id === pet.id && types.includes(e.type)); // newest first
+  if (!own.length) return "nothing in 7 days";
+  const today = own.filter((e) => new Date(e.created_at).toDateString() === new Date().toDateString());
+  const seconds = today.reduce((sum, e) => sum + (e.seconds ?? 0), 0);
+  const count = today.length === 1 ? "once" : `${today.length} times`;
+  return ago(own[0].created_at)
+    + (today.length ? `. Today: ${count}${seconds ? `, ${howLong(seconds)}` : ""}` : "");
 }
 
 // ---------- Drawing ----------
@@ -74,8 +92,8 @@ function petCard(pet) {
         : el("div", { className: "avatar", ariaHidden: "true" }, [...pet.name][0].toUpperCase()),
       el("div", { className: "pet-info" },
         el("strong", {}, pet.name),
-        el("p", {}, `Ate: ${lastTime(pet, "eat")}`),
-        el("p", {}, `Pooped: ${lastTime(pet, "poop")}`)),
+        el("p", {}, `Ate: ${summary(pet, ["eat"])}`),
+        el("p", {}, `Toilet: ${summary(pet, ["poop", "toilet"])}`)),
       el("button", { className: "quiet", onclick: remove, ariaLabel: `Remove ${pet.name}` }, "Remove")),
     el("div", { className: "pet-log" },
       note,
@@ -89,9 +107,31 @@ function drawPets() {
     : [el("p", { className: "empty" }, "No pets yet. Add your first one below.")]));
 }
 
+// What the camera saw, with a way to say or correct which pet it was.
+function visitText(event) {
+  const setPet = (petId) => guard(async () => {
+    await storage.setVisitPet(event.id, petId);
+    await refresh();
+    say("Thanks. The app will use this to recognize your pets better.");
+  })();
+  const current = pets.find((pet) => pet.id === event.pet_id);
+  const guess = !current && pets.find((pet) => pet.id === event.guess);
+  const choices = pets.filter((pet) => canDetect(pet) || pet === current);
+  const who = el("select", { ariaLabel: "Which pet was this?", onchange: () => setPet(Number(who.value)) },
+    ...(current ? [] : [el("option", { value: "", disabled: true, selected: true }, "Which pet?")]),
+    ...choices.map((pet) => el("option", { value: pet.id, selected: pet === current }, pet.name)));
+  return [
+    current && choices.length === 1 ? current.name : who,
+    " ",
+    el("strong", { className: event.type }, PLACE[event.type]),
+    ` for ${howLong(event.seconds)}`,
+    ...(guess ? [el("button", { className: "guess", onclick: () => setPet(guess.id) }, `It's ${guess.name}`)] : []),
+  ];
+}
+
 function drawEvents() {
   if (!events.length) {
-    $("events").replaceChildren(el("p", { className: "empty" }, "Press Ate or Pooped on a pet and it will show up here."));
+    $("events").replaceChildren(el("p", { className: "empty" }, "Visits the camera sees, and anything you add with Ate or Pooped, will show up here."));
     return;
   }
   const names = new Map(pets.map((pet) => [pet.id, pet.name]));
@@ -109,12 +149,14 @@ function drawEvents() {
       await storage.deleteEvent(event.id);
       await refresh();
     });
+    const byCamera = event.source === "camera";
     list.append(el("li", {},
       el("time", {}, when.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })),
-      el("span", { className: "what" },
+      ...(byCamera ? [el("img", { src: event.photo, alt: "What the camera saw" })] : []),
+      el("div", { className: "what" }, ...(byCamera ? visitText(event) : [
         `${names.get(event.pet_id)} `,
         el("strong", { className: event.type }, VERB[event.type]),
-        event.note ? `: ${event.note}` : ""),
+        event.note ? `: ${event.note}` : ""])),
       el("button", { className: "quiet", onclick: undo }, "Delete")));
   }
   $("events").replaceChildren(...parts);
@@ -124,6 +166,10 @@ async function refresh() {
   [pets, events] = await Promise.all([storage.getPets(), storage.getEvents()]);
   drawPets();
   drawEvents();
+  const unknown = events.filter((event) => event.pet_id === null).length;
+  $("unknown").hidden = !unknown;
+  $("unknown").textContent = `${unknown} ${unknown === 1 ? "visit needs" : "visits need"} you to say which pet it was. They aren't counted until you do.`;
+  updateWatching();
 }
 
 // ---------- Camera ----------
@@ -131,10 +177,22 @@ async function refresh() {
 function showCamera(on) {
   $("camera-off").hidden = on;
   $("camera-toggle").textContent = on ? "Stop camera" : "Start camera";
-  if (!on) $("camera-pick").hidden = true;
+  $("area-buttons").hidden = !on;
+  if (!on) {
+    $("camera-pick").hidden = true;
+    areaTool.cancel();
+  }
+  updateWatching();
 }
 
+// Match the box to the camera's shape, so drawn areas line up with the picture.
+$("video").onresize = () => {
+  const { videoWidth, videoHeight } = $("video");
+  if (videoWidth) $("video").parentElement.style.aspectRatio = `${videoWidth} / ${videoHeight}`;
+};
+
 async function startCamera(deviceId) {
+  camera.stop($("video"));
   showCamera(false);
   const track = await camera.start($("video"), deviceId);
   showCamera(true);
@@ -159,6 +217,71 @@ $("camera-toggle").onclick = guard(async () => {
   }
 });
 $("camera-list").onchange = guard((event) => startCamera(event.target.value));
+
+// ---------- Automatic detection ----------
+
+// Starts or stops watching, depending on what is set up, and says what is missing.
+function updateWatching() {
+  const missing = !camera.isOn() ? "Start the camera to detect visits automatically."
+    : !pets.some(canDetect) ? "Add a cat or dog to detect visits automatically."
+    : !Object.keys(areas).length ? "Mark the food or toilet area to start detecting visits."
+    : null;
+  if (missing) {
+    if (watch.isWatching()) watch.stop();
+    $("status").textContent = missing;
+    areaTool.show($("layer"), camera.isOn() ? areas : {}, []);
+  } else if (!watch.isWatching()) {
+    $("status").textContent = "Getting the pet detector ready. The first time can take a minute.";
+    areaTool.show($("layer"), areas, []);
+    watch.start($("video"), {
+      getAreas: () => areas,
+      onLook: showLook,
+      onVisit: guard(saveVisit),
+      onError: (err) => {
+        $("status").textContent = "Detection is off.";
+        say(err.message, true);
+      },
+    });
+  }
+}
+
+function showLook(seen, visits) {
+  areaTool.show($("layer"), areas, seen);
+  const now = visits.filter(isLongEnough).map((visit) =>
+    `Pet ${PLACE[visit.type]} for ${howLong(Math.round((visit.lastSeen - visit.start) / 1000))}`);
+  $("status").textContent = now.length ? `${now.join(". ")}.` : "Watching for your pets.";
+}
+
+async function saveVisit(visit) {
+  const answer = await whoIsIt(visit, pets);
+  if (!answer) return;
+  await storage.addVisit({
+    pet_id: answer.unsure ? null : answer.pet.id, // not counted for any pet until you choose
+    guess: answer.pet.id,
+    type: visit.type,
+    start: visit.start,
+    seconds: Math.round((visit.lastSeen - visit.start) / 1000),
+    photo: visit.picture.toDataURL("image/jpeg", 0.8),
+    looks: answer.looks,
+  });
+  await refresh();
+}
+
+const markArea = (type, name) => guard(async () => {
+  say(`Drag a box on the video around the spot where your pet stands to use the ${name}.`);
+  const box = await areaTool.draw($("video").parentElement, $("layer"), type);
+  if (!box) return;
+  areas = { ...areas, [type]: box };
+  storage.saveAreas(areas);
+  updateWatching();
+});
+$("mark-eat").onclick = markArea("eat", "food bowl");
+$("mark-toilet").onclick = markArea("toilet", "toilet");
+$("clear-areas").onclick = () => {
+  areas = {};
+  storage.saveAreas(areas);
+  updateWatching();
+};
 
 // ---------- Add a pet ----------
 

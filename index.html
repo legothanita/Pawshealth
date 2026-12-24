@@ -20,13 +20,20 @@
       <h2 id="camera-title">Camera</h2>
       <div class="screen">
         <video id="video" autoplay playsinline muted></video>
+        <div id="layer"></div>
         <p id="camera-off">The camera is off.</p>
       </div>
       <div class="row">
         <button id="camera-toggle" class="primary">Start camera</button>
         <label id="camera-pick" hidden>Camera <select id="camera-list"></select></label>
       </div>
-      <p class="hint">Video and records stay in this browser. Automatic detection arrives in Step 2.</p>
+      <div class="row" id="area-buttons" hidden>
+        <button id="mark-eat">Mark food area</button>
+        <button id="mark-toilet">Mark toilet area</button>
+        <button id="clear-areas" class="quiet">Clear areas</button>
+      </div>
+      <p id="status" role="status"></p>
+      <p class="hint">Video and records stay in this browser. Keep this page open and visible while it watches.</p>
     </section>
 
     <section aria-labelledby="pets-title">
@@ -56,6 +63,7 @@
 
     <section class="timeline" aria-labelledby="timeline-title">
       <h2 id="timeline-title">Last 7 days</h2>
+      <p id="unknown" hidden></p>
       <div id="events"></div>
     </section>
   </main>

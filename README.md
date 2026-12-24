@@ -36,11 +36,26 @@ This also means:
 - Clearing the browser's site data deletes them. Safari may also clear them if you don't open the site for a week,
   so Chrome is the safer choice.
 
+## Automatic detection
+
+1. Add each cat or dog, with a clear photo.
+2. Press **Start camera**. Point it so the food bowl or toilet, and the space around it, is in view.
+3. Press **Mark food area** and drag a box around the spot where your pet stands to eat. Do the same for the toilet.
+4. Leave the page open and visible, with the computer awake and the room lit.
+
+A visit is saved when the pet has been gone for 15 seconds. Visits under 5 seconds are ignored.
+If you have several cats, the app asks you which one it saw until you have confirmed 3 visits for each of them.
+After that it names the cat itself when it is confident, and still asks when it isn't.
+
+What it can't do: see a pet inside a covered toilet, tell poop from pee, know whether food was really eaten,
+or detect animals other than cats and dogs.
+
+The first start downloads the detector (about 35 MB) from jsDelivr and Google. Video is never uploaded.
+
 ## Build plan
 
-1. **Skeleton (this version).** Live camera, pet profiles with photos, and eat/poop records you add by pressing a button.
-2. **Camera detection.** The browser finds cats and dogs in the video, compares them with your saved photos to
-   tell which pet it is, and records visits to the food bowl and toilet areas you mark on screen.
+1. **Skeleton (done).** Live camera, pet profiles with photos, and records you add by pressing a button.
+2. **Camera detection (this version).** Finds cats and dogs, times each visit to the food and toilet areas, and learns who is who.
 3. **Abnormality alerts.** The app learns each pet's usual pattern and warns you when it changes.
 
 ## Files
@@ -51,8 +66,11 @@ style.css        How it looks
 app.js           Draws the page, handles clicks
 storage.js       Saves and loads records
 camera.js        Webcam and photos
-detector.js      (Step 2) finds pets in the video
-recognizer.js    (Step 2) tells which pet it is
+areas.js         Draws the food and toilet areas on the video
+detector.js      Finds cats and dogs in the video
+visits.js        Works out when a visit starts and how long it lasts
+recognizer.js    Works out which pet it was
+watch.js         Runs the detection while the camera is on
 alerts.js        (Step 3) spots unusual patterns
 ```
 
