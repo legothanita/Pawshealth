@@ -1,7 +1,7 @@
 // Finds pets with no eating or toilet record for a day or more. Only looks at records, draws nothing.
 
 const HOUR = 60 * 60 * 1000;
-const ALERT_AFTER = 24 * HOUR;
+const ALERT_AFTER = 60 * 1000;
 const WEEK = 7 * 24 * HOUR; // the app loads this much history
 
 const CHECKS = [
