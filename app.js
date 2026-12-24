@@ -3,6 +3,8 @@ import * as storage from "./storage.js";
 import * as camera from "./camera.js";
 import * as areaTool from "./areas.js";
 import * as watch from "./watch.js";
+import * as watchLog from "./watchlog.js";
+import { findAlerts } from "./alerts.js";
 import { isLongEnough } from "./visits.js";
 import { describe } from "./detector.js";
 import { canDetect, labelFor, needsMore, whoIsIt } from "./recognizer.js";
@@ -13,6 +15,7 @@ const PLACE = { eat: "at the food area", toilet: "at the toilet area" }; // for 
 
 let pets = [];
 let events = [];
+let watches = []; // when a camera was watching
 let areas = storage.getAreas();
 let newPhotos = []; // for the pet being added
 const openPhotos = new Set(); // ids of pets whose photo list is open
@@ -57,6 +60,13 @@ function howLong(seconds) {
   if (seconds < 60) return `${seconds} s`;
   const rest = seconds % 60;
   return `${Math.floor(seconds / 60)} min${rest ? ` ${rest} s` : ""}`;
+}
+
+// "1 day 3 h", for waits of a day or more
+function longWait(ms) {
+  const hours = Math.floor(ms / 3600000);
+  const days = Math.floor(hours / 24);
+  return `${days} day${days === 1 ? "" : "s"}${hours % 24 ? ` ${hours % 24} h` : ""}`;
 }
 
 // For example "20 min ago. Today: 3 times, 12 min 5 s"
@@ -199,18 +209,68 @@ function drawEvents() {
 }
 
 // Runs whenever anything was saved, here or on another device.
-function show(latestPets, latestEvents) {
+function show(latestPets, latestEvents, latestWatches) {
   pets = latestPets;
   events = latestEvents;
+  watches = latestWatches;
   $("loading").hidden = true;
-  document.querySelector("main").hidden = false;
+  $("home").hidden = $("tabs").hidden = false;
   drawPets();
   drawEvents();
+  drawAlerts();
   const unknown = events.filter((event) => event.pet_id === null).length;
   $("unknown").hidden = !unknown;
   $("unknown").textContent = `${unknown} ${unknown === 1 ? "visit needs" : "visits need"} you to say which pet it was. They aren't counted until you do.`;
   updateWatching();
 }
+
+// ---------- Alerts ----------
+
+function drawAlerts() {
+  const alerts = findAlerts(pets, events, watches, Date.now());
+  $("alert-count").hidden = !alerts.length;
+  $("alert-count").textContent = alerts.length;
+  document.title = alerts.length ? `(${alerts.length}) Pawshealth` : "Pawshealth";
+  $("alerts").replaceChildren(
+    el("h2", {}, "Alerts"),
+    ...(alerts.length ? alerts.map(alertCard) : [el("p", { className: "empty" }, pets.length
+      ? "Nothing to worry about. An alert appears here when a pet has no eating or toilet record for a day."
+      : "Add a pet on the Home tab first.")]),
+    el("p", { className: "hint" }, "The camera can't tell poop from pee, so any toilet visit it sees counts. "
+      + "Call a vet soon if a pet hasn't eaten for a day, and right away if it strains in the toilet with little or nothing coming out."));
+}
+
+function alertCard({ pet, area, last, since, unnamed, watched }) {
+  const eating = area === "eat";
+  const log = (type) => guard(async () => {
+    await storage.addEvent({ pet_id: pet.id, type, note: "" });
+    say(`Saved: ${pet.name} ${VERB[type]}.`);
+  });
+  const when = new Date(since).toLocaleString(undefined, { weekday: "long", hour: "2-digit", minute: "2-digit" });
+  const hours = Math.round(watched / 3600000);
+  const place = eating ? "food" : "toilet";
+  return el("div", { className: "alert" },
+    el("strong", {}, `${pet.name}: no ${eating ? "eating" : "toilet visit"} recorded for ${longWait(Date.now() - since)}`),
+    el("p", {}, last ? `Last record: ${when}.` : "There is no record in the last 7 days, or since you added this pet."),
+    ...(unnamed ? [el("p", { className: "maybe" },
+      `${unnamed} ${place} ${unnamed === 1 ? "visit" : "visits"} since then still ${unnamed === 1 ? "needs" : "need"} a name, so ${pet.name} may have been there. Name ${unnamed === 1 ? "it" : "them"} on the Home tab.`)] : []),
+    ...(hours < 23 ? [el("p", { className: "maybe" },
+      `The camera watched the ${place} area for ${hours < 1 ? "less than 1 h" : `about ${hours} h`} of the last 24 h, so a visit may have been missed.`)] : []),
+    el("div", { className: "row" },
+      el("button", { className: eating ? "eat" : "poop", onclick: log(eating ? "eat" : "poop") },
+        eating ? `${pet.name} ate just now` : `${pet.name} pooped just now`)));
+}
+
+function openTab(name) {
+  const alertsOpen = name === "alerts";
+  $("tab-home").ariaSelected = String(!alertsOpen);
+  $("tab-alerts").ariaSelected = String(alertsOpen);
+  $("alerts").hidden = !alertsOpen;
+  $("home").classList.toggle("away", alertsOpen);
+  $("home").inert = alertsOpen;
+}
+$("tab-home").onclick = () => openTab("home");
+$("tab-alerts").onclick = () => openTab("alerts");
 
 // ---------- Camera ----------
 
@@ -266,7 +326,10 @@ function updateWatching() {
     : !pets.some(canDetect) ? "Add a cat or dog to detect visits automatically."
     : null;
   if (missing) {
-    if (watch.isWatching()) watch.stop();
+    if (watch.isWatching()) {
+      watch.stop();
+      guard(watchLog.stop)();
+    }
     onScreen = [];
     $("name-pet").hidden = $("naming").hidden = true;
     $("status").textContent = missing;
@@ -291,6 +354,7 @@ let onScreen = []; // the pets in the latest look
 
 function showLook(seen, visits) {
   onScreen = seen;
+  guard(() => watchLog.note(Date.now(), Object.keys(areas)))();
   areaTool.show($("layer"), areas, seen.map((pet) =>
     ({ box: pet.box, text: labelFor(pet.track, pets), sure: whoIsIt(pet.track, pets).sure })));
   $("name-pet").hidden = !seen.length || pets.filter(canDetect).length < 2;
@@ -396,7 +460,7 @@ function showUser(user) {
   $("account").hidden = !user;
   $("email").textContent = user?.email ?? "";
   if (user) guard(offerCopy)();
-  else document.querySelector("main").hidden = true;
+  else $("home").hidden = $("tabs").hidden = $("alerts").hidden = true;
 }
 
 $("login").onsubmit = guard(async (event) => {
@@ -448,4 +512,5 @@ guard(() => storage.open({
 setInterval(() => {
   // Keeps "5 min ago" correct, but never interrupts someone using the list.
   if (!$("pets").contains(document.activeElement)) drawPets();
+  if (!$("alerts").contains(document.activeElement)) drawAlerts();
 }, 60000);

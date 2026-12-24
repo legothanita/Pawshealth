@@ -9,13 +9,13 @@ export const MAX_PHOTOS = 12;
 export const usesCloud = cloud.isSetUp;
 
 const store = usesCloud ? cloud : local;
-let data = { pets: [], examples: [], events: [] };
+let data = { pets: [], examples: [], events: [], watches: [] };
 
-// onChange(pets, events) runs now and after every change. onUser(user) runs when someone signs in or out.
+// onChange(pets, events, watches) runs now and after every change. onUser(user) runs when someone signs in or out.
 export async function open({ onChange, onUser, onProblem }) {
   const received = (latest) => {
     data = latest;
-    onChange(petsWithExamples(), recentEvents());
+    onChange(petsWithExamples(), recentEvents(), data.watches);
   };
   if (!usesCloud) return local.start(received);
   return cloud.connect((user) => {
@@ -83,6 +83,11 @@ export async function setVisitPet(event, petId) {
 }
 
 export const deleteEvent = (id) => store.remove("events", id);
+
+// When a camera was watching which areas: { start, end, areas: ["eat", "toilet"] }.
+// Alerts use this to say when a visit may simply have been missed.
+export const addWatch = (watch) => store.add("watches", watch);
+export const extendWatch = (id, end) => store.change("watches", id, { end });
 
 // ---------- Moving from this browser to Firebase ----------
 

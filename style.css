@@ -111,3 +111,18 @@ form > label { display: grid; gap: 4px; width: 100%; }
 
 #message { position: sticky; top: 8px; z-index: 1; margin: 0 0 16px; padding: 10px 14px; border-radius: 8px; background: #e2f0eb; }
 #message.error { background: #fbe6e6; color: var(--bad); }
+
+#tabs { display: flex; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
+#tabs button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; font-weight: 600; color: var(--muted); }
+#tabs button[aria-selected=true] { border-color: var(--main); color: var(--main); }
+#alert-count { display: inline-block; min-width: 1.5em; margin-left: 4px; padding: 0 6px; border-radius: 1em; background: var(--bad); color: #fff; font-size: .85rem; text-align: center; }
+
+/* The camera must keep running while Alerts is open, so Home is moved out of view instead of hidden. */
+main.away { position: fixed; top: 0; left: -200vw; width: 100vw; }
+
+.alert { padding: 14px 0; border-bottom: 1px solid var(--line); }
+.alert:last-of-type { border-bottom: 0; }
+.alert strong { color: var(--bad); }
+.alert p { margin: 4px 0 0; }
+.alert .maybe { color: var(--muted); }
+.alert .row { margin-top: 10px; }

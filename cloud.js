@@ -63,7 +63,7 @@ export async function signOut() {
 const all = (kind) => fs.collection(db, "users", userId, kind);
 const one = (kind, id) => fs.doc(db, "users", userId, kind, id);
 
-// Calls callback with { pets, examples, events } now, and again whenever any device changes something.
+// Calls callback with { pets, examples, events, watches } now, and again whenever any device changes something.
 export function start(callback, uid) {
   userId = uid;
   const data = {};
@@ -73,11 +73,12 @@ export function start(callback, uid) {
     pets: all("pets"),
     examples: all("examples"),
     events: fs.query(all("events"), fs.where("created_at", ">=", Date.now() - WEEK)),
+    watches: fs.query(all("watches"), fs.where("end", ">=", Date.now() - WEEK)),
   };
   for (const [kind, source] of Object.entries(sources)) {
     fs.onSnapshot(source, (result) => {
       data[kind] = result.docs.map((doc) => unpack(doc.id, doc.data()));
-      if (!data.pets || !data.examples || !data.events) return;
+      if (Object.keys(sources).some((name) => !data[name])) return;
       clearTimeout(slow);
       callback({ ...data });
     }, (err) => {
@@ -100,8 +101,11 @@ function explain(err) {
       : `Firebase reported a problem: ${err.code ?? err.message}`);
 }
 
+// Returns the new id.
 export async function add(kind, data) {
-  send(fs.setDoc(fs.doc(all(kind)), pack(data)));
+  const place = fs.doc(all(kind));
+  send(fs.setDoc(place, pack(data)));
+  return place.id;
 }
 
 export async function addPet(pet, images) {

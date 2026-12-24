@@ -80,11 +80,19 @@ or detect animals other than cats and dogs.
 
 The first start downloads the detector (about 35 MB) from jsDelivr and Google. Video is never uploaded.
 
+## Alerts
+
+The **Alerts** tab shows each pet with no eating record, or no toilet record, for 24 hours or more. The number of
+alerts is on the tab. Alerts are checked while the site is open on any of your devices. They are not sent to a closed site.
+
+Each alert also says how long the camera watched that area in the last day, and how many visits still need a name,
+because either can mean a visit was missed. The camera can't tell poop from pee, so any toilet visit counts.
+
 ## Build plan
 
 1. **Skeleton (done).** Live camera, pet profiles with photos, and records you add by pressing a button.
-2. **Camera detection (this version).** Finds cats and dogs, times each visit to the food and toilet areas, and learns who is who.
-3. **Abnormality alerts.** The app learns each pet's usual pattern and warns you when it changes.
+2. **Camera detection (done).** Finds cats and dogs, times each visit to the food and toilet areas, and learns who is who.
+3. **Abnormality alerts (started).** Warns after a day without eating or toilet visits. Next, the app learns each pet's usual pattern and warns you when it changes.
 
 ## Files
 
@@ -104,7 +112,8 @@ tracks.js        Follows each pet from one look to the next
 visits.js        Works out when a visit starts and how long it lasts
 recognizer.js    Works out which pet it was
 watch.js         Runs the detection while the camera is on
-alerts.js        (Step 3) spots unusual patterns
+watchlog.js      Remembers when the camera was watching
+alerts.js        Finds pets with no record for a day
 ```
 
 Pawshealth can point out a change in habits. It can't diagnose illness, so call your vet if you're worried.
