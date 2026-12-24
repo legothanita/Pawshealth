@@ -27,18 +27,39 @@ Each later commit to GitHub updates the site by itself.
 In Terminal, go to this folder, run `python3 -m http.server 8000 --bind 127.0.0.1`, and open <http://localhost:8000>.
 Opening `index.html` by double-clicking doesn't work, because browsers block the app's scripts there.
 
+## Share between devices with Firebase
+
+Until you do this, pets and records stay in the one browser where you added them.
+These steps use Firebase's free Spark plan. Button names may differ slightly from what you see.
+
+1. **Create a project.** Go to <https://console.firebase.google.com>, press **Create a project**, name it `pawshealth`,
+   and turn Google Analytics off. Stay on the free **Spark** plan.
+2. **Turn on sign-in.** Open **Authentication**, press **Get started**, choose **Email/Password**, switch on the first option and save.
+3. **Create your login.** Under **Authentication > Users**, press **Add user**. Enter an email and a new password.
+   Then under **Authentication > Settings > User actions**, untick **Enable create (sign-up)** so nobody else can register.
+4. **Create the database.** Open **Firestore Database**, press **Create database**, pick a location near you
+   (Singapore is `asia-southeast1`), and choose **production mode**.
+5. **Protect it.** Open the **Rules** tab, delete what is there, paste everything from `firestore.rules`, and press **Publish**.
+6. **Get your details.** Open **Project settings** (the gear), find **Your apps**, press the web icon `</>`, name it `pawshealth`,
+   leave Hosting off, and press **Register app**. Copy the part from `const firebaseConfig = {` to `};`.
+7. **Add them to the app.** On GitHub, open `firebase-config.js`, press the pencil, replace the line
+   `const firebaseConfig = null;` with what you copied, keep the `export default` line, and commit.
+8. Open your site, sign in with the user from step 3, and press **Copy to my account** to bring your existing pets.
+   Sign in the same way on your phone.
+
+The details in `firebase-config.js` are meant to be public. Never put your password in any file.
+
 ## Where your data is
 
-Records, photos and video stay in the browser you use. Nobody else who opens the site can see them.
-This also means:
-
-- Your phone and your computer each have their own separate records.
-- Clearing the browser's site data deletes them. Safari may also clear them if you don't open the site for a week,
-  so Chrome is the safer choice.
+- **Without Firebase:** in one browser. Clearing its site data deletes everything.
+- **With Firebase:** pets, photos, records and the small picture of each visit are in your own Firebase database.
+  Only your login can open them. If the internet drops, the app keeps recording and uploads later.
+- Camera video always stays on the device. The food and toilet areas are remembered per device.
 
 ## Automatic detection
 
-1. Add each cat or dog, with a clear photo.
+1. Add each cat or dog with several clear photos, 5 or more if they look alike: front, both sides and back.
+   Only that pet should be in the photo. Each pet can have up to 12.
 2. Press **Start camera**. Point it so the food bowl or toilet, and the space around it, is in view.
 3. Press **Mark food area** and drag a box around the spot where your pet stands to eat. Do the same for the toilet.
 4. Leave the page open and visible, with the computer awake and the room lit.
@@ -49,7 +70,7 @@ The name is shown on each pet. With one pet, it appears straight away. With seve
 
 - **Mochi?** in yellow is a guess. **Mochi** in green is certain.
 - Tap a cat on the video, or press **Name the pet on screen**, and choose its name.
-  Do this at least 3 times for each cat, from different angles.
+  Each pet needs at least 3 examples, counting photos and names you gave. More is better.
 - Correcting a visit under **Last 7 days** teaches the app too.
 
 The app keeps asking when two cats look too similar to be certain.
@@ -71,7 +92,11 @@ The first start downloads the detector (about 35 MB) from jsDelivr and Google. V
 index.html       The page
 style.css        How it looks
 app.js           Draws the page, handles clicks
-storage.js       Saves and loads records
+storage.js       The one place the app saves to and loads from
+local.js         Saves in this browser
+cloud.js         Saves in Firebase
+firebase-config.js   Your Firebase details
+firestore.rules  Paste into Firebase to protect your data
 camera.js        Webcam and photos
 areas.js         Draws the food and toilet areas on the video
 detector.js      Finds cats and dogs in the video

@@ -1,6 +1,6 @@
-// Turns the webcam on and off, and makes small square photos.
+// Turns the webcam on and off, and makes small photos.
 
-const PHOTO_SIZE = 480;
+const PHOTO_SIZE = 640; // longest side, in pixels
 let stream = null;
 
 export const isOn = () => stream !== null;
@@ -40,7 +40,7 @@ export async function list() {
 
 export function photoFromVideo(video) {
   if (!isOn() || !video.videoWidth) throw new Error("Start the camera first.");
-  return squareJpeg(video, video.videoWidth, video.videoHeight);
+  return smallJpeg(video, video.videoWidth, video.videoHeight);
 }
 
 export async function photoFromFile(file) {
@@ -48,18 +48,16 @@ export async function photoFromFile(file) {
   try {
     image = await createImageBitmap(file);
   } catch {
-    throw new Error("That file isn't a photo this browser can open. Try a JPG or PNG.");
+    throw new Error(`${file.name} isn't a photo this browser can open. Try a JPG or PNG.`);
   }
-  return squareJpeg(image, image.width, image.height);
+  return smallJpeg(image, image.width, image.height);
 }
 
-// Cuts the middle square out of a picture and shrinks it.
-function squareJpeg(source, width, height) {
-  const side = Math.min(width, height);
+function smallJpeg(source, width, height) {
+  const scale = Math.min(1, PHOTO_SIZE / Math.max(width, height));
   const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = PHOTO_SIZE;
-  canvas.getContext("2d").drawImage(
-    source, (width - side) / 2, (height - side) / 2, side, side, 0, 0, PHOTO_SIZE, PHOTO_SIZE,
-  );
-  return canvas.toDataURL("image/jpeg", 0.85);
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
+  canvas.getContext("2d").drawImage(source, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/jpeg", 0.8);
 }

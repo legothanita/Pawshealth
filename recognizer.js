@@ -2,13 +2,16 @@
 import * as detector from "./detector.js";
 
 // With several cats (or dogs), a name is only certain when both of these are true.
-const MIN_CONFIRMED = 3; // times you have told the app who it was, for each of them
-const CLEAR_WIN = 0.1;   // how much better the best match must be than the second best
+const MIN_EXAMPLES = 3;  // photos, plus times you told the app who it was, for each of them
+const CLEAR_WIN = 0.1;    // how much better the best match must be than the second best
 
+const BEST = 3;             // compare with this many of the closest examples, so one odd photo matters less
 const COMPARE_EVERY = 1000; // milliseconds
 const NEW_WEIGHT = 0.3;     // how much one look changes the average, so one bad view matters less
 
-const fromPhoto = new Map(); // pet id -> description of the profile photo
+const fromPhoto = new Map(); // example id -> description of that photo
+
+export const needsMore = (pet) => Math.max(0, MIN_EXAMPLES - pet.examples.length);
 
 export const canDetect = (pet) => pet.species === "cat" || pet.species === "dog";
 
@@ -30,9 +33,14 @@ export async function compare(track, takePicture, allPets, now) {
   track.lastCompared = now;
   const looks = detector.describe(takePicture());
   for (const pet of choices) {
-    const examples = [...(pet.samples ?? []), ...(await photoExample(pet))];
-    if (!examples.length) continue;
-    const match = Math.max(...examples.map((example) => similarity(looks, example)));
+    if (!pet.examples.length) {
+      track.matches.delete(pet.id);
+      continue;
+    }
+    const scores = [];
+    for (const example of pet.examples) scores.push(similarity(looks, await looksOf(example)));
+    const best = scores.sort((a, b) => b - a).slice(0, BEST);
+    const match = best.reduce((sum, score) => sum + score, 0) / best.length;
     const before = track.matches.get(pet.id) ?? match;
     track.matches.set(pet.id, before + (match - before) * NEW_WEIGHT);
   }
@@ -50,7 +58,7 @@ export function whoIsIt(track, allPets) {
     .map((pet) => ({ pet, match: track.matches.get(pet.id) }))
     .sort((a, b) => b.match - a.match);
   const sure = ranked.length > 1
-    && choices.every((pet) => (pet.samples?.length ?? 0) >= MIN_CONFIRMED)
+    && choices.every((pet) => pet.examples.length >= MIN_EXAMPLES)
     && ranked[0].match - ranked[1].match >= CLEAR_WIN;
   return { pet: ranked[0]?.pet, sure };
 }
@@ -62,16 +70,26 @@ export function labelFor(track, allPets) {
   return choicesFor(track, allPets).every(({ species }) => species === "dog") ? "Dog" : "Cat";
 }
 
-async function photoExample(pet) {
-  if (!pet.photo) return [];
-  if (!fromPhoto.has(pet.id)) {
+// Studies all photos before watching starts, with short breaks so the page stays usable.
+export async function studyPhotos(allPets) {
+  const pets = allPets.filter(canDetect);
+  if (pets.length < 2) return;
+  for (const example of pets.flatMap((pet) => pet.examples)) {
+    await looksOf(example);
+    await new Promise((resolve) => setTimeout(resolve));
+  }
+}
+
+async function looksOf(example) {
+  if (example.looks) return example.looks;
+  if (!fromPhoto.has(example.id)) {
     const image = new Image();
-    image.src = pet.photo;
+    image.src = example.image;
     await image.decode();
     const [found] = detector.findPets(image);
-    fromPhoto.set(pet.id, detector.describe(found ? detector.crop(image, found.box) : image));
+    fromPhoto.set(example.id, detector.describe(found ? detector.crop(image, found.box) : image));
   }
-  return [fromPhoto.get(pet.id)];
+  return fromPhoto.get(example.id);
 }
 
 function similarity(a, b) {

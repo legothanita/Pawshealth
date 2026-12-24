@@ -1,6 +1,6 @@
 // Looks at the camera twice a second and reports finished visits.
 import * as detector from "./detector.js";
-import { compare } from "./recognizer.js";
+import { compare, studyPhotos } from "./recognizer.js";
 import { Tracks } from "./tracks.js";
 import { VisitTracker } from "./visits.js";
 
@@ -18,6 +18,7 @@ export async function start(video, { getAreas, getPets, onLook, onVisit, onError
   current = me;
   try {
     await detector.load();
+    await studyPhotos(getPets());
     if (current !== me) return;
     keepScreenOn();
     while (current === me) {

@@ -5,7 +5,7 @@ import * as areaTool from "./areas.js";
 import * as watch from "./watch.js";
 import { isLongEnough } from "./visits.js";
 import { describe } from "./detector.js";
-import { canDetect, labelFor, whoIsIt } from "./recognizer.js";
+import { canDetect, labelFor, needsMore, whoIsIt } from "./recognizer.js";
 
 const $ = (id) => document.getElementById(id);
 const VERB = { eat: "ate", poop: "pooped" };
@@ -14,7 +14,8 @@ const PLACE = { eat: "at the food area", toilet: "at the toilet area" }; // for 
 let pets = [];
 let events = [];
 let areas = storage.getAreas();
-let newPhoto = null;
+let newPhotos = []; // for the pet being added
+const openPhotos = new Set(); // ids of pets whose photo list is open
 const drafts = new Map(); // pet id -> note being typed, so redrawing never loses it
 
 // ---------- Helpers ----------
@@ -73,23 +74,24 @@ function summary(pet, types) {
 
 function petCard(pet) {
   const note = el("input", { placeholder: "Note (optional)", maxLength: 200, ariaLabel: `Note for ${pet.name}`, value: drafts.get(pet.id) ?? "" });
+  note.dataset.pet = pet.id;
   note.oninput = () => drafts.set(pet.id, note.value);
   const log = (type) => guard(async () => {
     await storage.addEvent({ pet_id: pet.id, type, note: note.value });
     drafts.delete(pet.id);
-    await refresh();
+    drawPets();
     say(`Saved: ${pet.name} ${VERB[type]}.`);
   });
   const remove = guard(async () => {
-    if (!confirm(`Remove ${pet.name} and all of their records?`)) return;
+    if (!confirm(`Remove ${pet.name} and all of their photos and records?`)) return;
     await storage.deletePet(pet.id);
-    await refresh();
   });
+  const photos = pet.examples.filter((example) => example.image);
 
   return el("div", { className: "pet" },
     el("div", { className: "pet-top" },
-      pet.photo
-        ? el("img", { className: "avatar", src: pet.photo, alt: "" })
+      photos.length
+        ? el("img", { className: "avatar", src: photos[0].image, alt: "" })
         : el("div", { className: "avatar", ariaHidden: "true" }, [...pet.name][0].toUpperCase()),
       el("div", { className: "pet-info" },
         el("strong", {}, pet.name),
@@ -99,26 +101,60 @@ function petCard(pet) {
     el("div", { className: "pet-log" },
       note,
       el("button", { className: "eat", onclick: log("eat") }, "Ate"),
-      el("button", { className: "poop", onclick: log("poop") }, "Pooped")));
+      el("button", { className: "poop", onclick: log("poop") }, "Pooped")),
+    photoList(pet, photos));
 }
 
+function photoList(pet, photos) {
+  const list = el("details", { open: openPhotos.has(pet.id) },
+    el("summary", {}, `Photos (${photos.length})`),
+    photoRow(photos.map(({ image }) => image), pet.name, guard((i) => storage.deletePhoto(photos[i].id))),
+    el("div", { className: "row" },
+      el("button", { onclick: () => pickPhotos((images) => storage.addPhotos(pet.id, images)) }, "Add photos"),
+      el("button", { onclick: guard(() => storage.addPhotos(pet.id, [camera.photoFromVideo($("video"))])) }, "Take photo from camera")),
+    ...(canDetect(pet) && photos.length < 5
+      ? [el("p", { className: "hint" }, "5 or more photos help the app tell similar pets apart. Try front, both sides and back.")] : []));
+  list.ontoggle = () => (list.open ? openPhotos.add(pet.id) : openPhotos.delete(pet.id));
+  return list;
+}
+
+// Small pictures, each with a button to remove it.
+const photoRow = (images, name, onRemove) => el("div", { className: "photos" }, ...images.map((image, i) =>
+  el("div", {},
+    el("img", { src: image, alt: `Photo ${i + 1} of ${name}` }),
+    el("button", { type: "button", onclick: () => onRemove(i), ariaLabel: `Remove photo ${i + 1} of ${name}` }, "×"))));
+
+// Opens the file chooser, then passes the chosen photos to the action.
+let usePhotos = null;
+function pickPhotos(action) {
+  usePhotos = action;
+  $("photo-files").value = "";
+  $("photo-files").click();
+}
+$("photo-files").onchange = guard(async (event) => {
+  const images = [];
+  for (const file of event.target.files) images.push(await camera.photoFromFile(file));
+  if (images.length) await usePhotos(images);
+});
+
 function drawPets() {
+  const typingFor = document.activeElement?.dataset.pet; // another device may update the list while you type
   $("pets").replaceChildren(...(pets.length
     ? pets.map(petCard)
     : [el("p", { className: "empty" }, "No pets yet. Add your first one below.")]));
+  if (typingFor) $("pets").querySelector(`[data-pet="${CSS.escape(typingFor)}"]`)?.focus();
 }
 
 // What the camera saw, with a way to say or correct which pet it was.
 function visitText(event) {
   const setPet = (petId) => guard(async () => {
-    await storage.setVisitPet(event.id, petId);
-    await refresh();
+    await storage.setVisitPet(event, petId);
     say("Thanks. The app will use this to recognize your pets better.");
   })();
   const current = pets.find((pet) => pet.id === event.pet_id);
   const guess = !current && pets.find((pet) => pet.id === event.guess);
   const choices = pets.filter((pet) => canDetect(pet) || pet === current);
-  const who = el("select", { ariaLabel: "Which pet was this?", onchange: () => setPet(Number(who.value)) },
+  const who = el("select", { ariaLabel: "Which pet was this?", onchange: () => setPet(choices.find(({ id }) => String(id) === who.value).id) },
     ...(current ? [] : [el("option", { value: "", disabled: true, selected: true }, "Which pet?")]),
     ...choices.map((pet) => el("option", { value: pet.id, selected: pet === current }, pet.name)));
   return [
@@ -148,14 +184,13 @@ function drawEvents() {
     }
     const undo = guard(async () => {
       await storage.deleteEvent(event.id);
-      await refresh();
     });
     const byCamera = event.source === "camera";
     list.append(el("li", {},
       el("time", {}, when.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })),
       ...(byCamera ? [el("img", { src: event.photo, alt: "What the camera saw" })] : []),
       el("div", { className: "what" }, ...(byCamera ? visitText(event) : [
-        `${names.get(event.pet_id)} `,
+        `${names.get(event.pet_id) ?? "Removed pet"} `,
         el("strong", { className: event.type }, VERB[event.type]),
         event.note ? `: ${event.note}` : ""])),
       el("button", { className: "quiet", onclick: undo }, "Delete")));
@@ -163,8 +198,12 @@ function drawEvents() {
   $("events").replaceChildren(...parts);
 }
 
-async function refresh() {
-  [pets, events] = await Promise.all([storage.getPets(), storage.getEvents()]);
+// Runs whenever anything was saved, here or on another device.
+function show(latestPets, latestEvents) {
+  pets = latestPets;
+  events = latestEvents;
+  $("loading").hidden = true;
+  document.querySelector("main").hidden = false;
   drawPets();
   drawEvents();
   const unknown = events.filter((event) => event.pet_id === null).length;
@@ -267,12 +306,11 @@ function askName(seen) {
   const close = () => ($("naming").hidden = true);
   const choose = (pet) => guard(async () => {
     close();
-    await storage.addSample(pet.id, describe(picture));
+    const missing = needsMore(pet) - 1; // this one counts too
     seen.track.confirmed = pet.id;
-    await refresh();
-    const times = pets.find(({ id }) => id === pet.id)?.samples.length;
-    say(times < 3
-      ? `Got it. Name ${pet.name} ${3 - times} more time${times === 2 ? "" : "s"}, from other angles, to help the app learn.`
+    await storage.addLooks(pet.id, describe(picture));
+    say(missing > 0
+      ? `Got it. Name ${pet.name} ${missing} more time${missing === 1 ? "" : "s"}, from other angles, or add more photos.`
       : `Got it. That's ${pet.name}.`);
   });
   $("naming").replaceChildren(
@@ -310,7 +348,6 @@ async function saveVisit(visit) {
     photo: visit.picture.toDataURL("image/jpeg", 0.8),
     looks: describe(visit.picture),
   });
-  await refresh();
 }
 
 const markArea = (type, name) => guard(async () => {
@@ -331,32 +368,83 @@ $("clear-areas").onclick = () => {
 
 // ---------- Add a pet ----------
 
-function setPhoto(dataUrl) {
-  newPhoto = dataUrl;
-  $("photo-preview").hidden = !dataUrl;
-  if (dataUrl) $("photo-preview").src = dataUrl;
+function setPhotos(images) {
+  if (images.length > storage.MAX_PHOTOS) throw new Error(`A pet can have up to ${storage.MAX_PHOTOS} photos.`);
+  newPhotos = images;
+  $("photo-preview").replaceChildren(...photoRow(images, "your new pet", (i) =>
+    setPhotos(images.filter((_, other) => other !== i))).children);
 }
 
-$("photo-snap").onclick = guard(() => setPhoto(camera.photoFromVideo($("video"))));
-$("photo-file").onchange = guard(async (event) => {
-  const file = event.target.files[0];
-  if (file) setPhoto(await camera.photoFromFile(file));
-});
+$("photo-snap").onclick = guard(() => setPhotos([...newPhotos, camera.photoFromVideo($("video"))]));
+$("photo-pick").onclick = () => pickPhotos((images) => setPhotos([...newPhotos, ...images]));
 
 $("pet-form").onsubmit = guard(async (event) => {
   event.preventDefault();
   const form = event.target;
-  await storage.addPet({ name: form.elements.name.value, species: form.elements.species.value, photo: newPhoto });
+  await storage.addPet({ name: form.elements.name.value, species: form.elements.species.value, photos: newPhotos });
   form.reset();
-  setPhoto(null);
+  setPhotos([]);
   $("add-pet").open = false;
-  await refresh();
   say("Pet saved.");
 });
 
 // ---------- Start ----------
 
-guard(refresh)();
+function showUser(user) {
+  $("login").hidden = Boolean(user);
+  $("loading").hidden = !user;
+  $("account").hidden = !user;
+  $("email").textContent = user?.email ?? "";
+  if (user) guard(offerCopy)();
+  else document.querySelector("main").hidden = true;
+}
+
+$("login").onsubmit = guard(async (event) => {
+  event.preventDefault();
+  const { email, password } = event.target.elements;
+  await storage.signIn(email.value, password.value);
+  event.target.reset();
+});
+
+$("sign-out").onclick = guard(async () => {
+  camera.stop($("video"));
+  showCamera(false); // saves visits that are still going on
+  await storage.signOut();
+  location.reload();
+});
+
+// Offers to move the pets that were saved in this browser before Firebase was set up.
+async function offerCopy() {
+  const saved = await storage.petsToCopy();
+  $("copy").hidden = !saved;
+  if (saved) {
+    $("copy-text").textContent = `This browser still has pets from before you signed in: ${saved.map((pet) => pet.name).join(", ")}. `
+      + "Copy them, with their photos and records, to your account?";
+  }
+}
+$("copy-yes").onclick = guard(async () => {
+  $("copy-yes").disabled = true;
+  try {
+    await storage.copyToCloud();
+    $("copy").hidden = true;
+    say("Copied. Your other devices will show them too.");
+  } finally {
+    $("copy-yes").disabled = false;
+  }
+});
+$("copy-no").onclick = () => {
+  storage.skipCopy();
+  $("copy").hidden = true;
+};
+
+if (storage.usesCloud) $("where").textContent = "Video stays on this device. Records and visit pictures sync to your account.";
+
+guard(() => storage.open({
+  onChange: show,
+  onUser: showUser,
+  onProblem: (text) => say(text, true),
+}))();
+
 setInterval(() => {
   // Keeps "5 min ago" correct, but never interrupts someone using the list.
   if (!$("pets").contains(document.activeElement)) drawPets();

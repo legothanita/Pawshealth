@@ -11,11 +11,28 @@
   <header>
     <h1>Pawshealth</h1>
     <p>See when your pets last ate and pooped.</p>
+    <p id="account" hidden><span id="email"></span> <button id="sign-out" class="quiet">Sign out</button></p>
   </header>
 
   <p id="message" role="status" hidden></p>
 
-  <main>
+  <form id="login" hidden>
+    <h2>Sign in</h2>
+    <label>Email <input name="email" type="email" required autocomplete="username"></label>
+    <label>Password <input name="password" type="password" required autocomplete="current-password"></label>
+    <button class="primary">Sign in</button>
+    <p class="hint">Use the user you added in Firebase.</p>
+  </form>
+
+  <p id="loading">Loading your pets.</p>
+
+  <div id="copy" hidden>
+    <p id="copy-text"></p>
+    <button id="copy-yes" class="primary">Copy to my account</button>
+    <button id="copy-no">Don't copy</button>
+  </div>
+
+  <main hidden>
     <section class="camera" aria-labelledby="camera-title">
       <h2 id="camera-title">Camera</h2>
       <div class="screen">
@@ -35,7 +52,7 @@
       <p id="status" role="status"></p>
       <button id="name-pet" hidden>Name the pet on screen</button>
       <div id="naming" role="group" aria-label="Who is this?" hidden></div>
-      <p class="hint">Video and records stay in this browser. Keep this page open and visible while it watches.</p>
+      <p class="hint"><span id="where">Video and records stay in this browser.</span> Keep this page open and visible while it watches.</p>
     </section>
 
     <section aria-labelledby="pets-title">
@@ -54,10 +71,11 @@
             </select>
           </label>
           <div class="photo-row">
-            <img id="photo-preview" alt="Chosen photo" hidden>
             <button type="button" id="photo-snap">Take photo from camera</button>
-            <label class="file">or choose a file <input type="file" id="photo-file" accept="image/*"></label>
+            <button type="button" id="photo-pick">Choose photos</button>
           </div>
+          <div id="photo-preview" class="photos"></div>
+          <p class="hint">Add 5 or more if you can: front, both sides and back, with only this pet in each photo.</p>
           <button class="primary">Save pet</button>
         </form>
       </details>
@@ -70,6 +88,7 @@
     </section>
   </main>
 
+  <input type="file" id="photo-files" accept="image/*" multiple hidden>
   <script type="module" src="app.js"></script>
 </body>
 </html>
