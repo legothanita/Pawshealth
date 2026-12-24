@@ -9,13 +9,19 @@ export const MAX_PHOTOS = 12;
 export const usesCloud = cloud.isSetUp;
 
 const store = usesCloud ? cloud : local;
-let data = { pets: [], examples: [], events: [], watches: [] };
+let data = { pets: [], examples: [], events: [], watches: [], settings: [] };
 
-// onChange(pets, events, watches) runs now and after every change. onUser(user) runs when someone signs in or out.
+// onChange({ pets, events, watches, settings, fresh }) runs now and after every change. onUser(user) runs when someone signs in or out.
 export async function open({ onChange, onUser, onProblem }) {
   const received = (latest) => {
     data = latest;
-    onChange(petsWithExamples(), recentEvents(), data.watches);
+    onChange({
+      pets: petsWithExamples(),
+      events: recentEvents(),
+      watches: data.watches,
+      settings: Object.fromEntries(data.settings.map((setting) => [setting.id, setting])),
+      fresh: data.fresh,
+    });
   };
   if (!usesCloud) return local.start(received);
   return cloud.connect((user) => {
@@ -88,6 +94,9 @@ export const deleteEvent = (id) => store.remove("events", id);
 // Alerts use this to say when a visit may simply have been missed.
 export const addWatch = (watch) => store.add("watches", watch);
 export const extendWatch = (id, end) => store.change("watches", id, { end });
+
+// Settings shared by all your devices: "email" (EmailJS ids) and "sent" (alerts already emailed).
+export const updateSetting = (id, update) => store.updateSetting(id, update);
 
 // ---------- Moving from this browser to Firebase ----------
 

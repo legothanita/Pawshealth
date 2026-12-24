@@ -63,10 +63,12 @@ export async function signOut() {
 const all = (kind) => fs.collection(db, "users", userId, kind);
 const one = (kind, id) => fs.doc(db, "users", userId, kind, id);
 
-// Calls callback with { pets, examples, events, watches } now, and again whenever any device changes something.
+// Calls callback with { pets, examples, events, watches, settings, fresh } now, and again whenever any device
+// changes something. fresh is false while showing the copy on this device, which may be out of date.
 export function start(callback, uid) {
   userId = uid;
   const data = {};
+  const fresh = {};
   const slow = setTimeout(() => showProblem(
     "Still waiting for your database. Check the internet, and that you created the Firestore database."), PATIENCE);
   const sources = {
@@ -74,13 +76,17 @@ export function start(callback, uid) {
     examples: all("examples"),
     events: fs.query(all("events"), fs.where("created_at", ">=", Date.now() - WEEK)),
     watches: fs.query(all("watches"), fs.where("end", ">=", Date.now() - WEEK)),
+    settings: all("settings"),
   };
   for (const [kind, source] of Object.entries(sources)) {
-    fs.onSnapshot(source, (result) => {
+    fs.onSnapshot(source, { includeMetadataChanges: true }, (result) => {
+      const isFresh = !result.metadata.fromCache;
+      if (data[kind] && fresh[kind] === isFresh && !result.docChanges().length) return; // nothing to show
+      fresh[kind] = isFresh;
       data[kind] = result.docs.map((doc) => unpack(doc.id, doc.data()));
       if (Object.keys(sources).some((name) => !data[name])) return;
       clearTimeout(slow);
-      callback({ ...data });
+      callback({ ...data, fresh: Object.values(fresh).every(Boolean) });
     }, (err) => {
       clearTimeout(slow);
       explain(err);
@@ -120,6 +126,21 @@ export async function addPet(pet, images) {
 
 export async function change(kind, id, changes) {
   send(fs.updateDoc(one(kind, id), pack(changes)));
+}
+
+// Changes one setting in a single step, even if two devices try at once. Needs the internet.
+// update(old) returns the new value, and old may be undefined.
+export async function updateSetting(id, update) {
+  try {
+    await fs.runTransaction(db, async (step) => {
+      const old = await step.get(one("settings", id));
+      step.set(one("settings", id), update(old.data()));
+    });
+  } catch (err) {
+    throw new Error(err.code === "permission-denied"
+      ? "Your database refused access. Check that you published the rules from firestore.rules."
+      : "Your account could not be reached. Check your internet connection.");
+  }
 }
 
 export async function remove(kind, id) {

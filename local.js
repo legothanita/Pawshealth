@@ -1,14 +1,14 @@
 // Saves everything in this browser only (IndexedDB). Used until Firebase is set up.
 // local.js and cloud.js have the same functions, so storage.js can use either one.
 
-const KINDS = ["pets", "examples", "events", "watches"];
+const KINDS = ["pets", "examples", "events", "watches", "settings"];
 
 let database = null;
 let onData = () => {};
 
 function connect() {
   database ??= new Promise((resolve, reject) => {
-    const open = indexedDB.open("pawshealth", 3);
+    const open = indexedDB.open("pawshealth", 4);
     open.onupgradeneeded = ({ oldVersion }) => {
       const tx = open.transaction;
       if (oldVersion < 1) {
@@ -22,7 +22,8 @@ function connect() {
         examples.createIndex("pet_id", "pet_id");
         if (oldVersion === 1) moveOldPhotos(tx.objectStore("pets"), examples);
       }
-      open.result.createObjectStore("watches", { keyPath: "id", autoIncrement: true });
+      if (oldVersion < 3) open.result.createObjectStore("watches", { keyPath: "id", autoIncrement: true });
+      open.result.createObjectStore("settings", { keyPath: "id" });
     };
     open.onsuccess = () => {
       open.result.onversionchange = () => open.result.close();
@@ -66,13 +67,14 @@ async function run(kinds, mode, action) {
 
 const readAll = (kind) => run([kind], "readonly", (tx) => tx.objectStore(kind).getAll());
 
-// Everything saved here, as { pets, examples, events, watches }.
+// Everything saved here, as { pets, examples, events, watches, settings }.
 export async function everything() {
   const lists = await Promise.all(KINDS.map(readAll));
   return Object.fromEntries(KINDS.map((kind, i) => [kind, lists[i]]));
 }
 
-const report = async () => onData(await everything());
+// fresh: true means nothing newer can exist elsewhere, which is always so here.
+const report = async () => onData({ ...(await everything()), fresh: true });
 
 export async function start(callback) {
   onData = callback;
@@ -104,6 +106,15 @@ export async function change(kind, id, changes) {
     tx.objectStore(kind).get(id).onsuccess = ({ target: { result } }) => {
       if (result) tx.objectStore(kind).put({ ...result, ...changes });
     };
+  });
+  await report();
+}
+
+// Changes one setting in a single step. update(old) returns the new value, and old may be undefined.
+export async function updateSetting(id, update) {
+  await run(["settings"], "readwrite", (tx) => {
+    const settings = tx.objectStore("settings");
+    settings.get(id).onsuccess = ({ target }) => settings.put({ ...update(target.result), id });
   });
   await report();
 }

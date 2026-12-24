@@ -37,7 +37,23 @@
     <button role="tab" id="tab-alerts" aria-controls="alerts" aria-selected="false">Alerts <span id="alert-count" hidden></span></button>
   </nav>
 
-  <section id="alerts" role="tabpanel" aria-labelledby="tab-alerts" hidden></section>
+  <section id="alerts" role="tabpanel" aria-labelledby="tab-alerts" hidden>
+    <h2>Alerts</h2>
+    <div id="alert-list"></div>
+    <details id="email-setup">
+      <summary id="email-state">Email alerts: off</summary>
+      <p class="hint">Sent through EmailJS while Pawshealth is open on at least one device. Setup steps are in README.md.</p>
+      <form id="email-form">
+        <label>Service ID <input name="service" required autocomplete="off" placeholder="service_..."></label>
+        <label>Template ID <input name="template" required autocomplete="off" placeholder="template_..."></label>
+        <label>Public Key <input name="key" required autocomplete="off"></label>
+        <div class="row">
+          <button class="primary">Save and send a test email</button>
+          <button type="button" id="email-off" hidden>Turn off</button>
+        </div>
+      </form>
+    </details>
+  </section>
 
   <main id="home" role="tabpanel" aria-labelledby="tab-home" hidden>
     <section class="camera" aria-labelledby="camera-title">
