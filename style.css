@@ -62,7 +62,11 @@ input:not([type=file]), select { min-height: 40px; padding: 6px 10px; border: 1p
 #layer .toilet span { background: var(--poop); }
 #layer .seen { border-color: #6fe0bd; }
 #layer .seen span { top: auto; bottom: 0; background: var(--main); }
-#area-buttons { margin-top: 10px; }
+#layer .seen.guess { border-color: #ffd166; }
+#layer .seen.guess span { background: #7a5600; }
+#area-buttons, #name-pet, #naming { margin-top: 10px; }
+#naming { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
+#naming img { width: 72px; height: 72px; border-radius: 6px; object-fit: cover; }
 #status { margin: 12px 0 0; font-weight: 600; }
 
 .pet { padding: 12px 0; border-bottom: 1px solid var(--line); }

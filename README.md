@@ -44,8 +44,15 @@ This also means:
 4. Leave the page open and visible, with the computer awake and the room lit.
 
 A visit is saved when the pet has been gone for 15 seconds. Visits under 5 seconds are ignored.
-If you have several cats, the app asks you which one it saw until you have confirmed 3 visits for each of them.
-After that it names the cat itself when it is confident, and still asks when it isn't.
+
+The name is shown on each pet. With one pet, it appears straight away. With several cats, the app has to learn who is who:
+
+- **Mochi?** in yellow is a guess. **Mochi** in green is certain.
+- Tap a cat on the video, or press **Name the pet on screen**, and choose its name.
+  Do this at least 3 times for each cat, from different angles.
+- Correcting a visit under **Last 7 days** teaches the app too.
+
+The app keeps asking when two cats look too similar to be certain.
 
 What it can't do: see a pet inside a covered toilet, tell poop from pee, know whether food was really eaten,
 or detect animals other than cats and dogs.
@@ -68,6 +75,7 @@ storage.js       Saves and loads records
 camera.js        Webcam and photos
 areas.js         Draws the food and toilet areas on the video
 detector.js      Finds cats and dogs in the video
+tracks.js        Follows each pet from one look to the next
 visits.js        Works out when a visit starts and how long it lasts
 recognizer.js    Works out which pet it was
 watch.js         Runs the detection while the camera is on

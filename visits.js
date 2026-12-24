@@ -1,5 +1,6 @@
 // Turns "a pet is in this area right now" into visits with a start and a length.
-import { sameness, shared } from "./detector.js";
+import { shared } from "./detector.js";
+import { pairUp } from "./tracks.js";
 
 const MIN_STAY = 5000;  // shorter visits are just a pet walking past
 const MAX_GAP = 15000;  // a pet may look away or be hidden this long and it is still one visit
@@ -19,24 +20,15 @@ export class VisitTracker {
       const inside = pets.filter((pet) => isInside(pet.box, area));
       const open = this.active.filter((visit) => visit.type === type);
 
-      // Match each pet to the visit whose last position is closest to it.
-      const pairs = inside
-        .flatMap((pet) => open.map((visit) => ({ pet, visit, match: sameness(pet.box, visit.box) })))
-        .sort((a, b) => b.match - a.match);
-      const usedPets = new Set();
-      const usedVisits = new Set();
-      for (const { pet, visit } of pairs) {
-        if (usedPets.has(pet) || usedVisits.has(visit)) continue;
-        usedPets.add(pet);
-        usedVisits.add(visit);
-        see(visit, pet, now);
-      }
+      const matched = pairUp(inside, open, 0);
 
       for (const pet of inside) {
-        if (usedPets.has(pet)) continue;
-        const visit = { type, start: now, species: {}, bestScore: 0 };
+        let visit = matched.get(pet);
+        if (!visit) {
+          visit = { type, start: now, bestScore: 0 };
+          this.active.push(visit);
+        }
         see(visit, pet, now);
-        this.active.push(visit);
       }
     }
   }
@@ -54,7 +46,7 @@ export const isLongEnough = (visit) => visit.lastSeen - visit.start >= MIN_STAY;
 function see(visit, pet, now) {
   visit.lastSeen = now;
   visit.box = pet.box;
-  visit.species[pet.species] = (visit.species[pet.species] ?? 0) + pet.score;
+  if (!visit.track?.confirmed) visit.track = pet.track; // who it is, see recognizer.js
   if (pet.score > visit.bestScore) {
     visit.bestScore = pet.score;
     visit.picture = pet.takePicture(); // keep the clearest view, to tell which pet it is

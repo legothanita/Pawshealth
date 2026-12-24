@@ -1,5 +1,7 @@
 // Looks at the camera twice a second and reports finished visits.
 import * as detector from "./detector.js";
+import { compare } from "./recognizer.js";
+import { Tracks } from "./tracks.js";
 import { VisitTracker } from "./visits.js";
 
 const LOOK_EVERY = 500; // milliseconds
@@ -9,9 +11,10 @@ let screenLock = null;
 
 export const isWatching = () => current !== null;
 
-// getAreas: () => areas.  onLook: (pets, visits).  onVisit: (visit).  onError: (error).
-export async function start(video, { getAreas, onLook, onVisit, onError }) {
+// getAreas: () => areas.  getPets: () => your pets.  onLook: (pets, visits).  onVisit: (visit).  onError: (error).
+export async function start(video, { getAreas, getPets, onLook, onVisit, onError }) {
   const me = { tracker: new VisitTracker(onVisit) };
+  const tracks = new Tracks();
   current = me;
   try {
     await detector.load();
@@ -21,7 +24,12 @@ export async function start(video, { getAreas, onLook, onVisit, onError }) {
       const now = Date.now();
       if (video.readyState >= 2) {
         const pets = detector.findPets(video);
-        for (const pet of pets) pet.takePicture = () => detector.crop(video, pet.box);
+        tracks.update(now, pets);
+        for (const pet of pets) {
+          pet.takePicture = () => detector.crop(video, pet.box);
+          await compare(pet.track, pet.takePicture, getPets(), now);
+        }
+        if (current !== me) return;
         me.tracker.update(now, pets, getAreas());
         onLook(pets, me.tracker.active);
       }

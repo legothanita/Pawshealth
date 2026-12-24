@@ -54,10 +54,11 @@ export function draw(screen, layer, type) {
 
 export const cancel = () => cancelDrawing?.();
 
-export function show(layer, areas, pets) {
+// seen: [{ box, text, sure }]
+export function show(layer, areas, seen) {
   layer.replaceChildren(
     ...Object.entries(areas).map(([type, box]) => boxOn(`area ${type}`, LABEL[type], box)),
-    ...pets.map((pet) => boxOn("seen", pet.species === "cat" ? "Cat" : "Dog", pet.box)),
+    ...seen.map(({ box, text, sure }) => boxOn(sure ? "seen" : "seen guess", text, box)),
   );
 }
 

@@ -89,6 +89,14 @@ export const setVisitPet = (eventId, petId) => run(["pets", "events"], "readwrit
 
 export const deleteEvent = (id) => run(["events"], "readwrite", (tx) => tx.objectStore("events").delete(id));
 
+// You named a pet on the live video. Remember how it looked.
+export const addSample = (petId, looks) => run(["pets"], "readwrite", (tx) => {
+  const pets = tx.objectStore("pets");
+  pets.get(petId).onsuccess = ({ target: { result: pet } }) => {
+    if (pet) pets.put({ ...pet, samples: [...(pet.samples ?? []), looks].slice(-MAX_SAMPLES) });
+  };
+});
+
 // Where the food and toilet are in the picture: { eat: box, toilet: box }.
 export function getAreas() {
   try {

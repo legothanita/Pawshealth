@@ -4,7 +4,8 @@ import * as camera from "./camera.js";
 import * as areaTool from "./areas.js";
 import * as watch from "./watch.js";
 import { isLongEnough } from "./visits.js";
-import { canDetect, whoIsIt } from "./recognizer.js";
+import { describe } from "./detector.js";
+import { canDetect, labelFor, whoIsIt } from "./recognizer.js";
 
 const $ = (id) => document.getElementById(id);
 const VERB = { eat: "ate", poop: "pooped" };
@@ -224,10 +225,11 @@ $("camera-list").onchange = guard((event) => startCamera(event.target.value));
 function updateWatching() {
   const missing = !camera.isOn() ? "Start the camera to detect visits automatically."
     : !pets.some(canDetect) ? "Add a cat or dog to detect visits automatically."
-    : !Object.keys(areas).length ? "Mark the food or toilet area to start detecting visits."
     : null;
   if (missing) {
     if (watch.isWatching()) watch.stop();
+    onScreen = [];
+    $("name-pet").hidden = $("naming").hidden = true;
     $("status").textContent = missing;
     areaTool.show($("layer"), camera.isOn() ? areas : {}, []);
   } else if (!watch.isWatching()) {
@@ -235,6 +237,7 @@ function updateWatching() {
     areaTool.show($("layer"), areas, []);
     watch.start($("video"), {
       getAreas: () => areas,
+      getPets: () => pets,
       onLook: showLook,
       onVisit: guard(saveVisit),
       onError: (err) => {
@@ -245,24 +248,67 @@ function updateWatching() {
   }
 }
 
+let onScreen = []; // the pets in the latest look
+
 function showLook(seen, visits) {
-  areaTool.show($("layer"), areas, seen);
+  onScreen = seen;
+  areaTool.show($("layer"), areas, seen.map((pet) =>
+    ({ box: pet.box, text: labelFor(pet.track, pets), sure: whoIsIt(pet.track, pets).sure })));
+  $("name-pet").hidden = !seen.length || pets.filter(canDetect).length < 2;
   const now = visits.filter(isLongEnough).map((visit) =>
-    `Pet ${PLACE[visit.type]} for ${howLong(Math.round((visit.lastSeen - visit.start) / 1000))}`);
-  $("status").textContent = now.length ? `${now.join(". ")}.` : "Watching for your pets.";
+    `${labelFor(visit.track, pets)} ${PLACE[visit.type]} for ${howLong(Math.round((visit.lastSeen - visit.start) / 1000))}`);
+  $("status").textContent = now.length ? `${now.join(". ")}.` : Object.keys(areas).length
+    ? "Watching for your pets." : "Mark the food or toilet area to record visits.";
 }
 
+// Asks who a pet on the video is, and remembers how it looks.
+function askName(seen) {
+  const picture = seen.takePicture();
+  const close = () => ($("naming").hidden = true);
+  const choose = (pet) => guard(async () => {
+    close();
+    await storage.addSample(pet.id, describe(picture));
+    seen.track.confirmed = pet.id;
+    await refresh();
+    const times = pets.find(({ id }) => id === pet.id)?.samples.length;
+    say(times < 3
+      ? `Got it. Name ${pet.name} ${3 - times} more time${times === 2 ? "" : "s"}, from other angles, to help the app learn.`
+      : `Got it. That's ${pet.name}.`);
+  });
+  $("naming").replaceChildren(
+    el("img", { src: picture.toDataURL("image/jpeg", 0.8), alt: "The pet to name" }),
+    el("span", {}, "Who is this?"),
+    ...pets.filter(canDetect).map((pet) => el("button", { onclick: choose(pet) }, pet.name)),
+    el("button", { className: "quiet", onclick: close }, "Cancel"));
+  $("naming").hidden = false;
+}
+
+$("name-pet").onclick = () => {
+  const pet = onScreen.find(({ track }) => !whoIsIt(track, pets).sure) ?? onScreen[0];
+  if (pet) askName(pet);
+};
+
+// Tapping a pet on the video does the same.
+$("video").parentElement.addEventListener("pointerdown", (event) => {
+  if (event.currentTarget.classList.contains("drawing") || pets.filter(canDetect).length < 2) return;
+  const r = event.currentTarget.getBoundingClientRect();
+  const x = (event.clientX - r.left) / r.width;
+  const y = (event.clientY - r.top) / r.height;
+  const pet = onScreen.find(({ box: b }) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h);
+  if (pet) askName(pet);
+});
+
 async function saveVisit(visit) {
-  const answer = await whoIsIt(visit, pets);
-  if (!answer) return;
+  if (!pets.some(canDetect)) return;
+  const { pet, sure } = whoIsIt(visit.track, pets);
   await storage.addVisit({
-    pet_id: answer.unsure ? null : answer.pet.id, // not counted for any pet until you choose
-    guess: answer.pet.id,
+    pet_id: sure ? pet.id : null, // not counted for any pet until you choose
+    guess: pet?.id ?? null,
     type: visit.type,
     start: visit.start,
     seconds: Math.round((visit.lastSeen - visit.start) / 1000),
     photo: visit.picture.toDataURL("image/jpeg", 0.8),
-    looks: answer.looks,
+    looks: describe(visit.picture),
   });
   await refresh();
 }
