@@ -493,6 +493,17 @@ $("pet-form").onsubmit = guard(async (event) => {
   say("Pet saved.");
 });
 
+// ---------- Dark mode ----------
+
+const showTheme = () => ($("theme").ariaChecked = String(document.documentElement.dataset.theme === "dark"));
+$("theme").onclick = () => {
+  const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = theme;
+  storage.saveTheme(theme);
+  showTheme();
+};
+showTheme();
+
 // ---------- Start ----------
 
 function showUser(user) {

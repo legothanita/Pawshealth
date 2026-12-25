@@ -136,3 +136,6 @@ export function getAreas() {
 }
 
 export const saveAreas = (areas) => remember("areas", JSON.stringify(areas));
+
+// "dark" or "light". index.html reads it before the page is drawn.
+export const saveTheme = (theme) => remember("theme", theme);

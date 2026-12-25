@@ -5,6 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Pawshealth</title>
   <link rel="icon" href="data:,">
+  <script>
+    // Runs before the page is drawn, so dark mode never flashes white. app.js handles the switch.
+    // Until you choose, the page follows your device's own light or dark setting.
+    document.documentElement.dataset.theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    try {
+      document.documentElement.dataset.theme = localStorage.getItem("theme") || document.documentElement.dataset.theme;
+    } catch { /* storage is blocked, so keep following the device */ }
+  </script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -15,6 +23,7 @@
       <button role="tab" id="tab-alerts" aria-controls="alerts" aria-selected="false">Alerts <span id="alert-count" hidden></span></button>
     </nav>
     <p id="account" hidden><span id="email"></span> <button id="sign-out" class="quiet">Sign out</button></p>
+    <button id="theme" role="switch" aria-checked="false">Dark <i></i></button>
   </header>
 
   <p id="message" role="status" hidden></p>

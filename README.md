@@ -68,7 +68,7 @@ A visit is saved when the pet has been gone for 15 seconds. Visits under 5 secon
 
 The name is shown on each pet. With one pet, it appears straight away. With several cats, the app has to learn who is who:
 
-- **Mochi?** in yellow is a guess. **Mochi** in green is certain.
+- **Mochi?** with a thin box is a guess. **Mochi** with a thick box is certain.
 - Tap a cat on the video, or press **Name the pet on screen**, and choose its name.
   Each pet needs at least 3 examples, counting photos and names you gave. More is better.
 - Correcting a visit under **Last 7 days** teaches the app too.
