@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Pawshealth</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
@@ -10,7 +10,10 @@
 <body>
   <header>
     <h1>Pawshealth</h1>
-    <p>See when your pets last ate and pooped.</p>
+    <nav id="tabs" role="tablist" aria-label="Pages" hidden>
+      <button role="tab" id="tab-home" aria-controls="home" aria-selected="true">Home</button>
+      <button role="tab" id="tab-alerts" aria-controls="alerts" aria-selected="false">Alerts <span id="alert-count" hidden></span></button>
+    </nav>
     <p id="account" hidden><span id="email"></span> <button id="sign-out" class="quiet">Sign out</button></p>
   </header>
 
@@ -32,11 +35,6 @@
     <button id="copy-no">Don't copy</button>
   </div>
 
-  <nav id="tabs" role="tablist" aria-label="Pages" hidden>
-    <button role="tab" id="tab-home" aria-controls="home" aria-selected="true">Home</button>
-    <button role="tab" id="tab-alerts" aria-controls="alerts" aria-selected="false">Alerts <span id="alert-count" hidden></span></button>
-  </nav>
-
   <section id="alerts" role="tabpanel" aria-labelledby="tab-alerts" hidden>
     <h2>Alerts</h2>
     <div id="alert-list"></div>
@@ -56,29 +54,30 @@
   </section>
 
   <main id="home" role="tabpanel" aria-labelledby="tab-home" hidden>
-    <section class="camera" aria-labelledby="camera-title">
-      <h2 id="camera-title">Camera</h2>
+    <section class="camera" aria-label="Camera">
       <div class="screen">
         <video id="video" autoplay playsinline muted></video>
         <div id="layer"></div>
         <p id="camera-off">The camera is off.</p>
       </div>
-      <div class="row">
-        <button id="camera-toggle" class="primary">Start camera</button>
+      <div class="camera-bar">
+        <p id="status" role="status"></p>
         <label id="camera-pick" hidden>Camera <select id="camera-list"></select></label>
+        <button id="camera-toggle" class="primary">Start camera</button>
       </div>
-      <div class="row" id="area-buttons" hidden>
-        <button id="mark-eat">Mark food area</button>
-        <button id="mark-toilet">Mark toilet area</button>
-        <button id="clear-areas" class="quiet">Clear areas</button>
+      <div class="row tools">
+        <button id="name-pet" hidden>Name the pet on screen</button>
+        <div class="row" id="area-buttons" hidden>
+          <button id="mark-eat">Mark food area</button>
+          <button id="mark-toilet">Mark toilet area</button>
+          <button id="clear-areas" class="quiet">Clear areas</button>
+        </div>
       </div>
-      <p id="status" role="status"></p>
-      <button id="name-pet" hidden>Name the pet on screen</button>
       <div id="naming" role="group" aria-label="Who is this?" hidden></div>
       <p class="hint"><span id="where">Video and records stay in this browser.</span> Keep this page open and visible while it watches.</p>
     </section>
 
-    <section aria-labelledby="pets-title">
+    <section class="my-pets" aria-labelledby="pets-title">
       <h2 id="pets-title">My pets</h2>
       <div id="pets"></div>
 

@@ -13,41 +13,43 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 
+/* Phone layout first. The wider layouts are at the end of this file. */
 body {
   margin: 0 auto;
-  max-width: 1080px;
-  padding: 24px 16px 48px;
+  max-width: 1440px;
+  padding: 0 16px calc(88px + env(safe-area-inset-bottom)); /* room for the tabs at the bottom */
   background: var(--page);
   color: var(--ink);
   font: 16px/1.5 system-ui, "Segoe UI", "Leelawadee UI", Thonburi, sans-serif;
 }
 
-h1 { margin: 0; font-size: 1.75rem; color: var(--main); }
+header { display: flex; gap: 12px; align-items: center; min-height: 56px; }
+h1 { margin: 0; font-size: 1.25rem; color: var(--main); }
 h2 { margin: 0 0 12px; font-size: 1.125rem; }
-header p { margin: 0 0 20px; color: var(--muted); }
+#account { display: flex; flex: 1; gap: 4px; align-items: center; justify-content: flex-end; min-width: 0; margin: 0; color: var(--muted); font-size: .875rem; }
+#email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#sign-out { flex: none; }
 
-main { display: grid; gap: 16px; grid-template-columns: 1fr; }
-section { min-width: 0; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
-@media (min-width: 820px) {
-  main { grid-template-columns: 3fr 2fr; align-items: start; }
-  .timeline { grid-column: 1 / -1; }
-}
+main { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+section { min-width: 0; padding: 16px; background: var(--card); border-radius: 14px; }
+.camera { padding: 0; background: none; }
 
 button, input, select { font: inherit; color: inherit; }
-button { min-height: 40px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 8px; background: #fff; cursor: pointer; }
+button { min-height: 44px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 8px; background: #fff; cursor: pointer; }
 button:hover { border-color: var(--main); }
 button.primary { background: var(--main); border-color: var(--main); color: #fff; }
 button.eat { color: var(--eat); }
 button.poop { color: var(--poop); }
-button.quiet { min-height: 32px; padding: 2px 8px; border-color: transparent; background: none; color: var(--muted); font-size: .875rem; }
+button.quiet { min-height: 44px; padding: 2px 8px; border-color: transparent; background: none; color: var(--muted); font-size: .875rem; }
 button.quiet:hover { color: var(--bad); }
-input:not([type=file]), select { min-height: 40px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; max-width: 100%; }
+input:not([type=file]), select { min-height: 44px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; max-width: 100%; }
 :focus-visible { outline: 3px solid #7fb9a8; outline-offset: 2px; }
 
 .row, .photo-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .hint, .empty { margin: 10px 0 0; color: var(--muted); font-size: .9rem; }
 
-.screen { position: relative; aspect-ratio: 4 / 3; margin-bottom: 12px; border-radius: 8px; overflow: hidden; background: #17211e; }
+/* The camera's own shape is set in app.js. Only limit the width here, or drawn areas would not line up. */
+.screen { position: relative; aspect-ratio: 16 / 9; margin: 0 -16px; overflow: hidden; background: #17211e; }
 .screen video { width: 100%; height: 100%; object-fit: contain; display: block; }
 .screen p { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: #c9d6d1; }
 
@@ -64,57 +66,68 @@ input:not([type=file]), select { min-height: 40px; padding: 6px 10px; border: 1p
 #layer .seen span { top: auto; bottom: 0; background: var(--main); }
 #layer .seen.guess { border-color: #ffd166; }
 #layer .seen.guess span { background: #7a5600; }
-#area-buttons, #name-pet, #naming { margin-top: 10px; }
+.camera-bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 12px; }
+.tools { margin-top: 10px; gap: 8px; }
+.tools #name-pet, #area-buttons { width: 100%; }
+#area-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#clear-areas { grid-column: 1 / -1; justify-self: center; }
+#naming { margin-top: 10px; background: var(--card); }
 #naming { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
 #naming img { width: 72px; height: 72px; border-radius: 6px; object-fit: cover; }
-#status { margin: 12px 0 0; font-weight: 600; }
+#status { flex: 1 1 200px; margin: 0; font-weight: 600; }
 
-.pet { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.pet { padding: 16px 0; border-bottom: 1px solid var(--line); }
 .pet:first-child { padding-top: 0; }
 .pet-top { display: flex; gap: 12px; align-items: center; }
+.pet-top .quiet { align-self: flex-start; margin: -10px -8px 0 0; }
 .pet-info { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .pet-info p { margin: 0; color: var(--muted); font-size: .9rem; }
 .avatar { flex: none; width: 60px; height: 60px; border-radius: 50%; object-fit: cover; background: #dfe9e5; display: grid; place-items: center; font-size: 1.25rem; font-weight: 600; color: var(--main); }
-.pet-log { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.pet-log input { flex: 1 1 130px; min-width: 0; }
+.pet-log { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.pet-log input { grid-column: 1 / -1; min-width: 0; }
+.pet-log button { font-weight: 600; }
 
 details { margin-top: 14px; }
-summary { cursor: pointer; font-weight: 600; color: var(--main); }
+summary { padding: 8px 0; cursor: pointer; font-weight: 600; color: var(--main); }
 form { display: grid; gap: 12px; margin-top: 12px; justify-items: start; }
 form > label { display: grid; gap: 4px; width: 100%; }
 .photos { display: flex; flex-wrap: wrap; gap: 8px; }
 .photos div { position: relative; }
 .photos img { display: block; width: 72px; height: 72px; border-radius: 6px; object-fit: cover; }
-.photos button { position: absolute; top: 2px; right: 2px; min-height: 0; width: 24px; height: 24px; padding: 0; border-radius: 50%; line-height: 1; }
-.pet details { margin-top: 10px; }
+.photos button { position: absolute; top: 2px; right: 2px; min-height: 0; width: 28px; height: 28px; padding: 0; border-radius: 50%; line-height: 1; }
+.pet details { margin-top: 4px; }
 .pet summary { font-size: .9rem; }
 .pet details .photos { margin: 8px 0; }
 
-#login { max-width: 360px; margin: 0; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+#login { max-width: 400px; margin: 24px auto; padding: 20px; background: var(--card); border-radius: 14px; }
 #login h2, #login .hint { margin: 0; }
-#account { margin-top: -12px; font-size: .9rem; }
 #copy { margin-bottom: 16px; padding: 12px 16px; border-radius: 10px; background: #fdf0df; }
 #copy p { margin: 0 0 10px; }
 
 #events h3 { margin: 16px 0 4px; font-size: .95rem; color: var(--muted); }
 #events h3:first-child { margin-top: 0; }
 #events ul { margin: 0; padding: 0; list-style: none; }
-#events li { display: flex; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
-#events time { flex: none; min-width: 5em; font-variant-numeric: tabular-nums; }
-#events .what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+/* Picture on the left, then the time above what happened. */
+#events li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+#events li:last-child { border-bottom: 0; }
+#events time { grid-area: 1 / 2; color: var(--muted); font-size: .875rem; font-variant-numeric: tabular-nums; }
+#events .what { grid-area: 2 / 2; overflow-wrap: anywhere; }
+#events li > button { grid-area: 1 / 3 / 3; }
 #events .eat { color: var(--eat); }
 #events .poop, #events .toilet { color: var(--poop); }
-#events img { flex: none; width: 56px; height: 56px; border-radius: 6px; object-fit: cover; }
-#events select { min-height: 32px; padding: 2px 6px; font-weight: 600; }
-#events .guess { min-height: 32px; margin-left: 8px; padding: 2px 10px; }
+#events img { grid-area: 1 / 1 / 3; width: 56px; height: 56px; margin-right: 12px; border-radius: 6px; object-fit: cover; }
+#events select { min-height: 40px; padding: 2px 6px; font-weight: 600; }
+#events .guess { min-height: 40px; margin-left: 4px; padding: 2px 10px; }
 #unknown { margin: 0 0 12px; padding: 8px 12px; border-radius: 8px; background: #fdf0df; }
 
-#message { position: sticky; top: 8px; z-index: 1; margin: 0 0 16px; padding: 10px 14px; border-radius: 8px; background: #e2f0eb; }
-#message.error { background: #fbe6e6; color: var(--bad); }
+/* Floats over the page, so nothing jumps when it appears. */
+#message { position: fixed; top: calc(8px + env(safe-area-inset-top)); left: 50%; z-index: 3; width: max-content; max-width: calc(100% - 32px); margin: 0; padding: 10px 16px; border-radius: 10px; background: #d5ebe3; box-shadow: 0 4px 16px rgb(0 0 0 / .18); transform: translateX(-50%); pointer-events: none; }
+#message.error { background: #fbdada; color: var(--bad); }
 
-#tabs { display: flex; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
-#tabs button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; font-weight: 600; color: var(--muted); }
-#tabs button[aria-selected=true] { border-color: var(--main); color: var(--main); }
+/* On phones the tabs stay at the bottom, within reach of your thumb. */
+#tabs { position: fixed; inset: auto 0 0; z-index: 2; display: flex; padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--line); background: var(--card); }
+#tabs button { flex: 1; min-height: 56px; border: 0; border-radius: 0; background: none; font-weight: 600; color: var(--muted); }
+#tabs button[aria-selected=true] { box-shadow: inset 0 3px var(--main); color: var(--main); }
 #alert-count { display: inline-block; min-width: 1.5em; margin-left: 4px; padding: 0 6px; border-radius: 1em; background: var(--bad); color: #fff; font-size: .85rem; text-align: center; }
 
 /* The camera must keep running while Alerts is open, so Home is moved out of view instead of hidden. */
@@ -126,3 +139,34 @@ main.away { position: fixed; top: 0; left: -200vw; width: 100vw; }
 .alert p { margin: 4px 0 0; }
 .alert .maybe { color: var(--muted); }
 .alert .row { margin-top: 10px; }
+
+@media (min-width: 640px) {
+  body { padding: 0 24px 48px; }
+  header { gap: 24px; min-height: 64px; }
+  h1 { font-size: 1.5rem; }
+  #tabs { position: static; padding: 0; border: 0; background: none; }
+  #tabs button { flex: none; min-height: 44px; }
+  #tabs button[aria-selected=true] { box-shadow: inset 0 -3px var(--main); }
+  .screen { margin: 0; border-radius: 14px; }
+  .tools #name-pet, #area-buttons { width: auto; }
+  #area-buttons { display: flex; }
+  #alerts { max-width: 760px; margin: 0 auto; }
+}
+
+/* Computers: a large camera with the pets beside it. */
+@media (min-width: 960px) {
+  main { grid-template: "camera pets" auto "timeline pets" 1fr / minmax(0, 1fr) 320px; gap: 24px; align-items: start; }
+  .camera { grid-area: camera; }
+  .my-pets { grid-area: pets; }
+  .timeline { grid-area: timeline; }
+}
+
+/* Keep the whole picture and its buttons on screen when the window is wide but not tall. */
+@media (min-width: 960px) and (min-height: 600px) {
+  .screen { width: min(100%, (100vh - 200px) * 16 / 9); margin: 0 auto; }
+}
+
+/* A phone held sideways. */
+@media (max-height: 599px) and (orientation: landscape) {
+  .screen { width: min(100%, 90vh * 16 / 9); margin: 0 auto; }
+}
