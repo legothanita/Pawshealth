@@ -33,16 +33,14 @@ export function findAlerts(pets, events, watches, now) {
   return alerts.sort((a, b) => a.since - b.since);
 }
 
-// Decides which alerts to email: each one once, then once a day while it continues.
-// sent: { [key]: { last, next } }, what was emailed before. "next" is when a reminder is due.
-// A device may be a moment behind the others, so nothing it sees can undo what another device noted:
-// only a newer record starts a new alert, and old notes are kept for a week.
-export function pickDue(alerts, sent, now) {
-  const after = Object.fromEntries(Object.entries(sent).filter(([, { next }]) => now - next < WEEK));
-  const due = alerts.filter(({ key, last }) =>
-    !after[key] || (last ?? 0) > (after[key].last ?? 0) || now >= after[key].next);
-  for (const { key, last } of due) after[key] = { last, next: now + DAY };
-  return { due, after };
+// The alerts to show at the top of the page. A dismissed one comes back after a day if it is still going on,
+// or as soon as a newer record starts a new wait. dismissed: { [key]: { last, until } }
+export const notDismissed = (alerts, dismissed, now) => alerts.filter(({ key, last }) =>
+  !dismissed[key] || (last ?? 0) > (dismissed[key].last ?? 0) || now >= dismissed[key].until);
+
+export function dismiss(alerts, dismissed, now) {
+  const recent = Object.entries(dismissed).filter(([, { until }]) => now < until);
+  return Object.fromEntries([...recent, ...alerts.map(({ key, last }) => [key, { last, until: now + DAY }])]);
 }
 
 // A camera set to a group only looks for the pets in it. One without a group looks for all pets.

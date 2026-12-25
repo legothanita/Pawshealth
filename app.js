@@ -4,8 +4,7 @@ import * as camera from "./camera.js";
 import * as areaTool from "./areas.js";
 import * as watch from "./watch.js";
 import * as watchLog from "./watchlog.js";
-import { findAlerts } from "./alerts.js";
-import * as emailer from "./emailer.js";
+import { dismiss, findAlerts, notDismissed } from "./alerts.js";
 import { isLongEnough } from "./visits.js";
 import { describe } from "./detector.js";
 import { canDetect, labelFor, needsMore, whoIsIt } from "./recognizer.js";
@@ -19,7 +18,7 @@ let groups = []; // { id, name }, pets that share a room
 let room = null; // id of the group this device's camera watches, or null for all pets
 let events = [];
 let watches = []; // when a camera was watching
-let settings = {}; // shared by all devices
+let dismissed = storage.getDismissed(); // alerts you closed on this device
 let fresh = false; // false while the data may be out of date
 let areas = storage.getAreas(room);
 let newPhotos = []; // for the pet being added
@@ -287,7 +286,7 @@ function drawEvents() {
 function show(latest) {
   const chosen = latest.groups.find(({ id }) => String(id) === storage.getCameraGroup())?.id ?? null;
   if (chosen !== room) stopWatching(); // before the pets change, so visits still going on are saved correctly
-  ({ pets, groups, events, watches, settings, fresh } = latest);
+  ({ pets, groups, events, watches, fresh } = latest);
   if (chosen !== room) useRoom(chosen);
   $("loading").hidden = true;
   $("home").hidden = $("tabs").hidden = false;
@@ -295,7 +294,6 @@ function show(latest) {
   drawPets();
   drawEvents();
   drawAlerts();
-  drawEmailState();
   const unknown = events.filter((event) => event.pet_id === null).length;
   $("unknown").hidden = !unknown;
   $("unknown").textContent = `${unknown} ${unknown === 1 ? "visit needs" : "visits need"} you to say which pet it was. They aren't counted until you do.`;
@@ -315,45 +313,33 @@ function drawAlerts() {
       : "Add a pet on the Home tab first.")]),
     el("p", { className: "hint" }, "The camera can't tell poop from pee, so any toilet visit it sees counts. "
       + "Call a vet soon if a pet hasn't eaten for a day, and right away if it strains in the toilet with little or nothing coming out."));
-  if (fresh) guard(() => emailer.sendDue(alerts, settings, writeEmail))();
+  drawBanner(alerts);
 }
 
 const headline = ({ pet, area, since }) =>
   `${pet.name}: no ${area === "eat" ? "eating" : "toilet visit"} recorded for ${longWait(Date.now() - since)}`;
 
-function writeEmail(alerts) {
-  return {
-    subject: `Pawshealth: ${headline(alerts[0])}${alerts.length > 1 ? `, and ${alerts.length - 1} more` : ""}`,
-    message: [
-      ...alerts.map((alert) => `${headline(alert)}.${alert.unnamed
-        ? ` Visits since then that still need a name: ${alert.unnamed}.` : ""}`),
-      "If the camera was off, a visit may have been missed. Open Pawshealth to check or to add a record.",
-      "Call a vet soon if a pet really hasn't eaten for a day, and right away if it strains in the toilet with little or nothing coming out.",
-    ].join("\n\n"),
-  };
+// Shows alerts at the top of the page, whichever part of it you are looking at.
+function drawBanner(alerts) {
+  const waiting = notDismissed(alerts, dismissed, Date.now());
+  const isFirstLook = !fresh && performance.now() < 10000; // the copy on this device may be out of date
+  $("banner").hidden = !waiting.length || isFirstLook || !$("alerts").hidden;
+  if ($("banner").hidden) return;
+  const lines = waiting.slice(0, 2).map(headline);
+  if (waiting.length > 2) lines.push(`And ${waiting.length - 2} more`);
+  const text = lines.join("\n");
+  if ($("banner-text").innerText !== text) $("banner-text").innerText = text; // so it is only read aloud once
 }
 
-function drawEmailState() {
-  const ids = settings.email;
-  $("email-state").textContent = `Email alerts: ${ids?.on ? "on" : "off"}`;
-  $("email-off").hidden = !ids?.on;
-  for (const input of $("email-form").querySelectorAll("input")) {
-    if (!input.value && document.activeElement !== input) input.value = ids?.[input.name] ?? "";
-  }
-}
-
-$("email-form").onsubmit = guard(async (event) => {
-  event.preventDefault();
-  const { service, template, key } = event.target.elements;
-  const ids = { service: service.value.trim(), template: template.value.trim(), key: key.value.trim(), on: true };
-  await emailer.sendTest(ids); // only turned on if this works
-  await storage.updateSetting("email", () => ids);
-  say("Test email sent. Check your inbox, and the spam folder too.");
-});
-$("email-off").onclick = guard(async () => {
-  await storage.updateSetting("email", (ids) => ({ ...ids, on: false }));
-  say("Email alerts are off.");
-});
+$("banner-open").onclick = () => {
+  openTab("alerts");
+  scrollTo(0, 0);
+};
+$("banner-dismiss").onclick = () => {
+  dismissed = dismiss(findAlerts(pets, events, watches, Date.now()), dismissed, Date.now());
+  storage.saveDismissed(dismissed);
+  drawAlerts();
+};
 
 function alertCard(alert) {
   const { pet, area, last, since, unnamed, watched } = alert;
@@ -384,6 +370,7 @@ function openTab(name) {
   $("alerts").hidden = !alertsOpen;
   $("home").classList.toggle("away", alertsOpen);
   $("home").inert = alertsOpen;
+  drawAlerts();
 }
 $("tab-home").onclick = () => openTab("home");
 $("tab-alerts").onclick = () => openTab("alerts");
@@ -628,7 +615,7 @@ function showUser(user) {
   $("account").hidden = !user;
   $("email").textContent = user?.email ?? "";
   if (user) guard(offerCopy)();
-  else $("home").hidden = $("tabs").hidden = $("alerts").hidden = true;
+  else $("home").hidden = $("tabs").hidden = $("alerts").hidden = $("banner").hidden = true;
 }
 
 $("login").onsubmit = guard(async (event) => {

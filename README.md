@@ -96,27 +96,11 @@ A camera set to **All pets** looks for every pet.
 The **Alerts** tab shows each pet with no eating record, or no toilet record, for 24 hours or more. The number of
 alerts is on the tab. The site only checks while it is open.
 
+A new alert also appears in a bar at the top of the page, on every device where the site is open. **Dismiss** hides it on
+that device. It comes back after a day if the pet still has no record. The Alerts tab keeps showing it meanwhile.
+
 Each alert also says how long the camera watched that area in the last day, and how many visits still need a name,
 because either can mean a visit was missed. The camera can't tell poop from pee, so any toilet visit counts.
-
-### Email alerts
-
-Emails are sent by the page itself, so Pawshealth must be open on at least one device, such as the one with the camera.
-Nothing is sent while all devices are closed, asleep or offline.
-
-1. Sign up at <https://www.emailjs.com>.
-2. **Email Services > Add New Service**: choose your email provider, such as Gmail, connect it, and create the service. Copy the **Service ID**.
-3. **Email Templates > Create New Template**, then fill in:
-   - **To Email:** your own address, typed in full. Don't use `{{...}}` here, so nobody can use it to email other people.
-   - **Subject:** `{{subject}}`
-   - **Content:** `{{message}}`
-
-   Save it and copy the **Template ID** from its settings.
-4. **Account > General**: copy the **Public Key**. The private key is not needed. Never share it.
-5. In Pawshealth, open **Alerts > Email alerts**, paste the three values, and press **Save and send a test email**.
-
-Each alert is emailed once, then once a day while it continues. Several open devices still send only one email.
-The three values are kept in your account, so you enter them once.
 
 ## Build plan
 
@@ -144,7 +128,6 @@ recognizer.js    Works out which pet it was
 watch.js         Runs the detection while the camera is on
 watchlog.js      Remembers when the camera was watching
 alerts.js        Finds pets with no record for a day
-emailer.js       Emails those alerts through EmailJS
 ```
 
 Pawshealth can point out a change in habits. It can't diagnose illness, so call your vet if you're worried.

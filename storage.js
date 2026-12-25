@@ -9,9 +9,9 @@ export const MAX_PHOTOS = 12;
 export const usesCloud = cloud.isSetUp;
 
 const store = usesCloud ? cloud : local;
-let data = { pets: [], examples: [], events: [], watches: [], settings: [], groups: [] };
+let data = { pets: [], examples: [], events: [], watches: [], groups: [] };
 
-// onChange({ pets, groups, events, watches, settings, fresh }) runs now and after every change.
+// onChange({ pets, groups, events, watches, fresh }) runs now and after every change.
 // onUser(user) runs when someone signs in or out.
 export async function open({ onChange, onUser, onProblem }) {
   const received = (latest) => {
@@ -21,7 +21,6 @@ export async function open({ onChange, onUser, onProblem }) {
       groups: [...data.groups].sort((a, b) => a.created_at - b.created_at),
       events: recentEvents(),
       watches: data.watches,
-      settings: Object.fromEntries(data.settings.map((setting) => [setting.id, setting])),
       fresh: data.fresh,
     });
   };
@@ -128,9 +127,6 @@ export const deleteEvent = (id) => store.remove("events", id);
 export const addWatch = (watch) => store.add("watches", watch);
 export const extendWatch = (id, end) => store.change("watches", id, { end });
 
-// Settings shared by all your devices: "email" (EmailJS ids) and "sent" (alerts already emailed).
-export const updateSetting = (id, update) => store.updateSetting(id, update);
-
 // ---------- Moving from this browser to Firebase ----------
 
 const remember = (key, value) => {
@@ -176,6 +172,17 @@ export function getAreas(groupId) {
 }
 
 export const saveAreas = (areas, groupId) => remember(areasKey(groupId), JSON.stringify(areas));
+
+// Alerts you dismissed on this device, see alerts.js.
+export function getDismissed() {
+  try {
+    return JSON.parse(remember("dismissed")) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+export const saveDismissed = (dismissed) => remember("dismissed", JSON.stringify(dismissed));
 
 // "dark" or "light". index.html reads it before the page is drawn.
 export const saveTheme = (theme) => remember("theme", theme);
