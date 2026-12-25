@@ -61,11 +61,21 @@ The details in `firebase-config.js` are meant to be public. Never put your passw
 1. Add each cat or dog with several clear photos, 5 or more if they look alike: front, both sides and back.
    Only that pet should be in the photo. Each pet can have up to 12.
 2. Press **Start camera**. Point it so the food bowl or toilet, and the space around it, is in view.
-3. Press **Add food area** and drag a box around the spot where your pet stands to eat. Do the same for the toilet.
+3. Press **Add food area** and drag a small box around **just the bowl**, not the floor next to it.
+   Then press **Add toilet area** and drag a box around the whole toilet.
    Press the button again for each extra bowl or toilet. To remove one area, press its name under the video, such as **Food 2 ×**.
 4. Leave the page open and visible, with the computer awake and the room lit.
 
-A visit is saved when the pet has been gone for 15 seconds. Visits under 5 seconds are ignored.
+A visit is saved when the pet has been gone for 15 seconds. Toilet visits under 5 seconds are ignored.
+
+A food visit counts as a meal when the pet stays in one spot at the bowl for 10 seconds or more. So walking past is ignored.
+The app asks you, and counts nothing until you answer, when the pet:
+
+- was lying still for about a minute or more, so it may have been sleeping
+- stayed near the bowl for 30 seconds or more but kept moving around
+- stayed longer than 15 minutes
+
+Press **Mochi ate** or **Not eating** under **Last 7 days**. If an ordinary visit is wrong, press **Delete**.
 
 The name is shown on each pet. With one pet, it appears straight away. With several cats, the app has to learn who is who:
 
@@ -76,7 +86,7 @@ The name is shown on each pet. With one pet, it appears straight away. With seve
 
 The app keeps asking when two cats look too similar to be certain.
 
-What it can't do: see a pet inside a covered toilet, tell poop from pee, know whether food was really eaten,
+What it can't do: see a pet inside a covered toilet, tell poop from pee, know whether food was really eaten (a pet sitting awake at the bowl looks the same),
 or detect animals other than cats and dogs.
 
 The first start downloads the detector (about 35 MB) from jsDelivr and Google. Video is never uploaded.
@@ -100,7 +110,7 @@ alerts is on the tab. The site only checks while it is open.
 A new alert also appears in a bar at the top of the page, on every device where the site is open. **Dismiss** hides it on
 that device. It comes back after a day if the pet still has no record. The Alerts tab keeps showing it meanwhile.
 
-Each alert also says how long the camera watched that area in the last day, and how many visits still need a name,
+Each alert also says how long the camera watched that area in the last day, and how many visits still need your answer,
 because either can mean a visit was missed. The camera can't tell poop from pee, so any toilet visit counts.
 
 ## Build plan

@@ -111,9 +111,10 @@ export const addEvent = ({ pet_id, type, note }) =>
 
 // A visit the camera saw. "seconds" is how long it lasted and "looks" describes the pet's appearance.
 // pet_id is null when the app isn't sure. "guess" is then its best idea, and you decide.
+// doubt is why it may not have been a meal, see visits.js. You decide then too.
 // group_id is the group the camera was watching, or null for all pets.
-export const addVisit = ({ pet_id, guess, group_id, type, start, seconds, photo, looks }) =>
-  store.add("events", { pet_id, guess, group_id, type, seconds, photo, looks, note: "", source: "camera", created_at: start });
+export const addVisit = ({ pet_id, guess, doubt = null, group_id, type, start, seconds, photo, looks }) =>
+  store.add("events", { pet_id, guess, doubt, group_id, type, seconds, photo, looks, note: "", source: "camera", created_at: start });
 
 export async function setVisitPet(event, petId) {
   await store.change("events", event.id, { pet_id: petId });

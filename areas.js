@@ -1,7 +1,7 @@
 // Lets you draw the food and toilet areas on the video, and draws boxes on top of it.
 
 const LABEL = { eat: "Food", toilet: "Toilet" };
-const MIN_SIZE = 0.05; // ignore accidental clicks
+const MIN_SIZE = 0.03; // ignore accidental clicks
 
 // Resolves with a box, or null if the drawing was cancelled or too small.
 let cancelDrawing = null;

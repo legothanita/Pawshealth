@@ -71,6 +71,45 @@ export function crop(source, box) {
   return canvas;
 }
 
+// Tells whether something in part of the picture moved since the look before, even if only a head.
+export class Movement {
+  canvas = document.createElement("canvas");
+  change = null; // how much brighter or darker each point became
+
+  look(source) {
+    const { canvas } = this;
+    const width = 320; // small, so that camera noise is smoothed out
+    const height = Math.round(width * source.videoHeight / source.videoWidth);
+    if (canvas.width !== width || canvas.height !== height) {
+      Object.assign(canvas, { width, height });
+      this.before = null;
+    }
+    const pen = canvas.getContext("2d", { willReadFrequently: true });
+    pen.imageSmoothingQuality = "high";
+    pen.drawImage(source, 0, 0, width, height);
+    const { data } = pen.getImageData(0, 0, width, height);
+    const light = Float32Array.from({ length: width * height }, (_, i) =>
+      (data[i * 4] + data[i * 4 + 1] + data[i * 4 + 2]) / 3);
+    const { before } = this;
+    this.change = before && light.map((value, i) => value - before[i]);
+    this.before = light;
+  }
+
+  isIn(box) {
+    if (!this.change) return true; // nothing to compare with yet
+    const { width, height } = this.canvas;
+    const points = [];
+    for (let y = Math.max(0, Math.floor(box.y * height)); y < Math.min(height, (box.y + box.h) * height); y++) {
+      for (let x = Math.max(0, Math.floor(box.x * width)); x < Math.min(width, (box.x + box.w) * width); x++) {
+        points.push(this.change[y * width + x]);
+      }
+    }
+    // When a lamp or the camera makes everything brighter, that is not movement.
+    const everywhere = points.reduce((sum, value) => sum + value, 0) / points.length;
+    return points.filter((value) => Math.abs(value - everywhere) > 14).length > points.length * 0.01;
+  }
+}
+
 export function shared(a, b) {
   const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
   const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);

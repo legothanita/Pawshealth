@@ -15,6 +15,7 @@ export const isWatching = () => current !== null;
 export async function start(video, { getAreas, getPets, onLook, onVisit, onError }) {
   const me = { tracker: new VisitTracker(onVisit) };
   const tracks = new Tracks();
+  const movement = new detector.Movement();
   current = me;
   try {
     await detector.load();
@@ -26,7 +27,9 @@ export async function start(video, { getAreas, getPets, onLook, onVisit, onError
       if (video.readyState >= 2) {
         const pets = detector.findPets(video);
         tracks.update(now, pets);
+        movement.look(video);
         for (const pet of pets) {
+          pet.moved = movement.isIn(pet.box);
           pet.takePicture = () => detector.crop(video, pet.box);
           await compare(pet.track, pet.takePicture, getPets(), now);
         }

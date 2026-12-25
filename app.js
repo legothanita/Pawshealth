@@ -5,12 +5,17 @@ import * as areaTool from "./areas.js";
 import * as watch from "./watch.js";
 import * as watchLog from "./watchlog.js";
 import { dismiss, findAlerts, notDismissed } from "./alerts.js";
-import { isLongEnough } from "./visits.js";
+import { doubtAbout, isLongEnough, isResting, lengthOf } from "./visits.js";
 import { describe } from "./detector.js";
 import { canDetect, labelFor, needsMore, whoIsIt } from "./recognizer.js";
 
 const $ = (id) => document.getElementById(id);
 const VERB = { eat: "ate", poop: "pooped" };
+const DOUBT = { // why a food visit may not have been a meal, see visits.js
+  rest: "It was lying still for some of the time.",
+  pacing: "It kept moving around near the bowl.",
+  long: "It stayed longer than most meals.",
+};
 const PLACE = { eat: "at the food area", toilet: "at the toilet area" }; // for visits the camera saw
 
 let pets = [];
@@ -237,15 +242,18 @@ function visitText(event) {
   const couldBe = (pet) => canDetect(pet) && (event.group_id === null || pet.group_ids.includes(event.group_id));
   const inGroup = pets.filter((pet) => couldBe(pet) || pet === current);
   const choices = inGroup.length ? inGroup : pets.filter(canDetect); // its pets may have moved to another group
+  const unsure = !current && event.doubt; // it may not have been a meal
   const who = el("select", { ariaLabel: "Which pet was this?", onchange: () => setPet(choices.find(({ id }) => String(id) === who.value).id) },
-    ...(current ? [] : [el("option", { value: "", disabled: true, selected: true }, "Which pet?")]),
+    ...(current ? [] : [el("option", { value: "", disabled: true, selected: true }, unsure ? "Who ate?" : "Which pet?")]),
     ...choices.map((pet) => el("option", { value: pet.id, selected: pet === current }, pet.name)));
   return [
     current && choices.length === 1 ? current.name : who,
     " ",
     el("strong", { className: event.type }, PLACE[event.type]),
     ` for ${howLong(event.seconds)}`,
-    ...(guess ? [el("button", { className: "guess", onclick: () => setPet(guess.id) }, `It's ${guess.name}`)] : []),
+    ...(unsure ? [el("p", { className: "hint" }, `${DOUBT[event.doubt]} Was it eating?`)] : []),
+    ...(guess ? [el("button", { className: "guess", onclick: () => setPet(guess.id) }, unsure ? `${guess.name} ate` : `It's ${guess.name}`)] : []),
+    ...(unsure ? [el("button", { className: "guess", onclick: guard(() => storage.deleteEvent(event.id)) }, "Not eating")] : []),
   ];
 }
 
@@ -296,7 +304,7 @@ function show(latest) {
   drawAlerts();
   const unknown = events.filter((event) => event.pet_id === null).length;
   $("unknown").hidden = !unknown;
-  $("unknown").textContent = `${unknown} ${unknown === 1 ? "visit needs" : "visits need"} you to say which pet it was. They aren't counted until you do.`;
+  $("unknown").textContent = `${unknown} ${unknown === 1 ? "visit needs" : "visits need"} your answer below. They aren't counted until you answer.`;
   updateWatching();
 }
 
@@ -355,7 +363,7 @@ function alertCard(alert) {
     el("strong", {}, headline(alert)),
     el("p", {}, last ? `Last record: ${when}.` : "There is no record in the last 7 days, or since you added this pet."),
     ...(unnamed ? [el("p", { className: "maybe" },
-      `${unnamed} ${place} ${unnamed === 1 ? "visit" : "visits"} since then still ${unnamed === 1 ? "needs" : "need"} a name, so ${pet.name} may have been there. Name ${unnamed === 1 ? "it" : "them"} on the Home tab.`)] : []),
+      `${unnamed} ${place} ${unnamed === 1 ? "visit" : "visits"} since then still ${unnamed === 1 ? "needs" : "need"} your answer, so ${pet.name} may have been there. Answer on the Home tab.`)] : []),
     ...(hours < 23 ? [el("p", { className: "maybe" },
       `The camera watched the ${place} area for ${hours < 1 ? "less than 1 h" : `about ${hours} h`} of the last 24 h, so a visit may have been missed.`)] : []),
     el("div", { className: "row" },
@@ -488,8 +496,8 @@ function showLook(seen, visits) {
   areaTool.show($("layer"), areas, seen.map((pet) =>
     ({ box: pet.box, text: labelFor(pet.track, choices), sure: whoIsIt(pet.track, choices).sure })));
   $("name-pet").hidden = !seen.length || choices.filter(canDetect).length < 2;
-  const now = visits.filter(isLongEnough).map((visit) =>
-    `${labelFor(visit.track, choices)} ${PLACE[visit.type]} for ${howLong(Math.round((visit.lastSeen - visit.start) / 1000))}`);
+  const now = visits.filter(isLongEnough).map((visit) => `${labelFor(visit.track, choices)} ${isResting(visit)
+    ? "resting near the food" : `${PLACE[visit.type]} for ${howLong(Math.round(lengthOf(visit) / 1000))}`}`);
   $("status").textContent = now.length ? `${now.join(". ")}.` : markedTypes().length
     ? "Watching for your pets." : "Add a food or toilet area to record visits.";
 }
@@ -533,13 +541,15 @@ $("video").parentElement.addEventListener("pointerdown", (event) => {
 async function saveVisit(visit) {
   if (!roomPets().some(canDetect)) return;
   const { pet, sure } = whoIsIt(visit.track, roomPets());
+  const doubt = doubtAbout(visit);
   await storage.addVisit({
-    pet_id: sure ? pet.id : null, // not counted for any pet until you choose
+    pet_id: sure && !doubt ? pet.id : null, // not counted for any pet until you choose
+    doubt,
     guess: pet?.id ?? null,
     group_id: room,
     type: visit.type,
     start: visit.start,
-    seconds: Math.round((visit.lastSeen - visit.start) / 1000),
+    seconds: Math.round(lengthOf(visit) / 1000),
     photo: visit.picture.toDataURL("image/jpeg", 0.8),
     looks: describe(visit.picture),
   });
@@ -562,14 +572,14 @@ function showAreaList() {
   $("clear-areas").hidden = !markedTypes().length;
 }
 
-const markArea = (type, name) => guard(async () => {
-  say(`Drag a box on the video around the spot where your pet stands to use the ${name}.`);
+const markArea = (type, help) => guard(async () => {
+  say(help);
   const box = await areaTool.draw($("video").parentElement, $("layer"), type);
   if (!box) return;
   setAreas({ ...areas, [type]: [...areas[type], box] });
 });
-$("mark-eat").onclick = markArea("eat", "food bowl");
-$("mark-toilet").onclick = markArea("toilet", "toilet");
+$("mark-eat").onclick = markArea("eat", "Drag a small box around just the food bowl, not the floor next to it.");
+$("mark-toilet").onclick = markArea("toilet", "Drag a box around the whole toilet.");
 $("clear-areas").onclick = () => setAreas({ eat: [], toilet: [] });
 showAreaList();
 
