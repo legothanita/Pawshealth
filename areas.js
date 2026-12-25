@@ -5,12 +5,14 @@ const MIN_SIZE = 0.03; // ignore accidental clicks
 
 // Resolves with a box, or null if the drawing was cancelled or too small.
 let cancelDrawing = null;
+let preview = null; // the box being drawn
+let drawnAt = -Infinity;
 export function draw(screen, layer, type) {
   cancelDrawing?.();
   return new Promise((resolve) => {
     let from = null;
     let box = null;
-    const preview = document.createElement("div");
+    preview = document.createElement("div");
     preview.className = `area ${type}`;
 
     const point = (event) => {
@@ -35,9 +37,11 @@ export function draw(screen, layer, type) {
       screen.removeEventListener("pointerdown", down);
       screen.removeEventListener("pointermove", move);
       screen.removeEventListener("pointerup", up);
+      screen.removeEventListener("pointercancel", cancel);
       document.removeEventListener("keydown", key);
       preview.remove();
-      cancelDrawing = null;
+      preview = cancelDrawing = null;
+      drawnAt = performance.now();
       resolve(result);
     };
     const up = () => from && end(box && box.w >= MIN_SIZE && box.h >= MIN_SIZE ? box : null);
@@ -47,12 +51,16 @@ export function draw(screen, layer, type) {
     screen.addEventListener("pointerdown", down);
     screen.addEventListener("pointermove", move);
     screen.addEventListener("pointerup", up);
+    screen.addEventListener("pointercancel", cancel);
     document.addEventListener("keydown", key);
     cancelDrawing = () => end(null);
   });
 }
 
 export const cancel = () => cancelDrawing?.();
+
+// Letting go of a drawing also counts as a click, which should do nothing else.
+export const isDrawing = () => cancelDrawing !== null || performance.now() - drawnAt < 500;
 
 // Every area with the name you see: "Food", or "Food 1" and "Food 2" when there are more.
 export const named = (areas) => Object.entries(areas).flatMap(([type, boxes]) =>
@@ -63,6 +71,7 @@ export function show(layer, areas, seen) {
   layer.replaceChildren(
     ...named(areas).map(({ type, box, name }) => boxOn(`area ${type}`, name, box)),
     ...seen.map(({ box, text, sure }) => boxOn(sure ? "seen" : "seen guess", text, box)),
+    ...(preview?.isConnected ? [preview] : []),
   );
 }
 

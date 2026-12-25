@@ -1,9 +1,9 @@
 // The one place the app saves to and loads from.
 // Uses your Firebase database when firebase-config.js is filled in, and this browser when it isn't.
+import { WEEK } from "./alerts.js";
 import * as cloud from "./cloud.js";
 import * as local from "./local.js";
 
-const WEEK = 7 * 24 * 60 * 60 * 1000;
 const MAX_LOOKS = 20; // remembered looks per pet, besides its photos
 export const MAX_PHOTOS = 12;
 export const usesCloud = cloud.isSetUp;
@@ -118,6 +118,10 @@ export const addVisit = ({ pet_id, guess, doubt = null, group_id, type, start, s
 
 export async function setVisitPet(event, petId) {
   await store.change("events", event.id, { pet_id: petId });
+  if (!event.looks) return;
+  // If you named this visit before, that name was wrong, so forget what it taught.
+  const isSame = (looks) => looks?.every((value, i) => value === event.looks[i]);
+  for (const { id } of data.examples.filter(({ looks }) => isSame(looks))) await store.remove("examples", id);
   await addLooks(petId, event.looks);
 }
 
@@ -137,6 +141,20 @@ const remember = (key, value) => {
   } catch { /* not remembered, which is harmless */ }
   return null;
 };
+
+function forget(key) {
+  try {
+    localStorage.removeItem(key);
+  } catch { /* nothing was remembered */ }
+}
+
+function rememberedKeys() {
+  try {
+    return Object.keys(localStorage);
+  } catch {
+    return [];
+  }
+}
 
 // The pets saved in this browser before Firebase was set up, or null if there is nothing to copy.
 export async function petsToCopy() {
@@ -177,6 +195,36 @@ export function getAreas(groupId) {
 }
 
 export const saveAreas = (areas, groupId) => remember(areasKey(groupId), JSON.stringify(areas));
+
+// Visits still going on, kept so they are not lost if the page closes. Each open page has its own list, and holds
+// a lock with the same name, so another page can tell whether it is still open.
+const UNFINISHED = "unfinished ";
+const pageKey = `${UNFINISHED}${Date.now()} ${Math.random()}`;
+navigator.locks?.request(pageKey, () => new Promise(() => {}));
+
+// visits: what addVisit takes.
+export function saveUnfinished(visits) {
+  if (visits.length) {
+    remember(pageKey, JSON.stringify(visits.map((visit) => ({ ...visit, looks: visit.looks && [...visit.looks] }))));
+  } else {
+    forget(pageKey);
+  }
+}
+
+// Returns the visits that closed pages left behind, and forgets them.
+export async function takeUnfinished() {
+  const found = [];
+  const take = (key) => {
+    const visits = JSON.parse(remember(key) ?? "[]");
+    forget(key);
+    found.push(...visits.map((visit) => ({ ...visit, looks: visit.looks && Float32Array.from(visit.looks) })));
+  };
+  for (const key of rememberedKeys().filter((name) => name.startsWith(UNFINISHED) && name !== pageKey)) {
+    if (navigator.locks) await navigator.locks.request(key, { ifAvailable: true }, (lock) => lock && take(key));
+    else take(key);
+  }
+  return found;
+}
 
 // Alerts you dismissed on this device, see alerts.js.
 export function getDismissed() {

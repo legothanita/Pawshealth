@@ -33,12 +33,15 @@ export async function compare(track, takePicture, allPets, now) {
   track.lastCompared = now;
   const looks = detector.describe(takePicture());
   for (const pet of choices) {
-    if (!pet.examples.length) {
+    const scores = [];
+    for (const example of pet.examples) {
+      const known = await looksOf(example);
+      if (known) scores.push(similarity(looks, known));
+    }
+    if (!scores.length) {
       track.matches.delete(pet.id);
       continue;
     }
-    const scores = [];
-    for (const example of pet.examples) scores.push(similarity(looks, await looksOf(example)));
     const best = scores.sort((a, b) => b - a).slice(0, BEST);
     const match = best.reduce((sum, score) => sum + score, 0) / best.length;
     const before = track.matches.get(pet.id) ?? match;
@@ -70,22 +73,29 @@ export function labelFor(track, allPets) {
   return choicesFor(track, allPets).every(({ species }) => species === "dog") ? "Dog" : "Cat";
 }
 
-// Studies all photos before watching starts, with short breaks so the page stays usable.
+// Studies photos it hasn't seen yet, with short breaks so the page stays usable.
 export async function studyPhotos(allPets) {
   const pets = allPets.filter(canDetect);
   if (pets.length < 2) return;
   for (const example of pets.flatMap((pet) => pet.examples)) {
+    if (example.looks || fromPhoto.has(example.id)) continue;
     await looksOf(example);
     await new Promise((resolve) => setTimeout(resolve));
   }
 }
 
+// Returns null for a damaged photo.
 async function looksOf(example) {
   if (example.looks) return example.looks;
   if (!fromPhoto.has(example.id)) {
     const image = new Image();
     image.src = example.image;
-    await image.decode();
+    try {
+      await image.decode();
+    } catch {
+      fromPhoto.set(example.id, null);
+      return null;
+    }
     const [found] = detector.findPets(image);
     fromPhoto.set(example.id, detector.describe(found ? detector.crop(image, found.box) : image));
   }

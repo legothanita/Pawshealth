@@ -12,12 +12,24 @@ let loading = null;
 let finder;
 let comparer;
 
+export const isLoaded = () => Boolean(finder && comparer);
+
 export function load() {
   loading ??= loadModels().catch(() => {
     loading = null; // so the next try starts again
-    throw new Error("The pet detector could not be downloaded. Check your internet connection, then restart the camera.");
+    throw new Error("The pet detector could not be downloaded. Check your internet connection.");
   });
   return loading;
+}
+
+// Forgets the models, so the next load makes new ones.
+export function unload() {
+  for (const model of [finder, comparer]) {
+    try {
+      model?.close();
+    } catch { /* already broken */ }
+  }
+  finder = comparer = loading = null;
 }
 
 async function loadModels() {

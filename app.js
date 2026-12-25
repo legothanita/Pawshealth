@@ -243,7 +243,10 @@ function visitText(event) {
   const inGroup = pets.filter((pet) => couldBe(pet) || pet === current);
   const choices = inGroup.length ? inGroup : pets.filter(canDetect); // its pets may have moved to another group
   const unsure = !current && event.doubt; // it may not have been a meal
-  const who = el("select", { ariaLabel: "Which pet was this?", onchange: () => setPet(choices.find(({ id }) => String(id) === who.value).id) },
+  const who = el("select", { ariaLabel: "Which pet was this?", onchange: () => {
+    who.blur(); // done choosing, so the list may be drawn again
+    setPet(choices.find(({ id }) => String(id) === who.value).id);
+  } },
     ...(current ? [] : [el("option", { value: "", disabled: true, selected: true }, unsure ? "Who ate?" : "Which pet?")]),
     ...choices.map((pet) => el("option", { value: pet.id, selected: pet === current }, pet.name)));
   return [
@@ -257,7 +260,19 @@ function visitText(event) {
   ];
 }
 
+let drawnEvents = ""; // what the list shows now
+let choosingSince = 0; // when a "Which pet?" menu was opened, or 0
+
+// Draws the list again only if something in it changed, and not while you are choosing a pet from a menu.
 function drawEvents() {
+  if (Date.now() - choosingSince < 60000) return;
+  const latest = JSON.stringify([
+    events.map(({ photo, looks, ...event }) => event),
+    pets.map(({ id, name, species, group_ids }) => [id, name, species, group_ids]),
+    groups,
+  ]);
+  if (latest === drawnEvents) return;
+  drawnEvents = latest;
   if (!events.length) {
     $("events").replaceChildren(el("p", { className: "empty" }, "Visits the camera sees, and anything you add with Ate or Pooped, will show up here."));
     return;
@@ -290,6 +305,14 @@ function drawEvents() {
   $("events").replaceChildren(...parts);
 }
 
+$("events").addEventListener("focusin", ({ target }) => (choosingSince = target.matches("select") ? Date.now() : 0));
+$("events").addEventListener("focusout", () => {
+  choosingSince = 0;
+  setTimeout(drawEvents, 1000); // not at once, or a button you are pressing would be replaced first
+});
+
+let restored = false; // whether visits from a closed page were saved
+
 // Runs whenever anything was saved, here or on another device.
 function show(latest) {
   const chosen = latest.groups.find(({ id }) => String(id) === storage.getCameraGroup())?.id ?? null;
@@ -306,6 +329,10 @@ function show(latest) {
   $("unknown").hidden = !unknown;
   $("unknown").textContent = `${unknown} ${unknown === 1 ? "visit needs" : "visits need"} your answer below. They aren't counted until you answer.`;
   updateWatching();
+  if (!restored && (fresh || pets.length)) {
+    restored = true;
+    guard(restoreUnfinished)();
+  }
 }
 
 // ---------- Alerts ----------
@@ -403,6 +430,16 @@ $("video").onresize = () => {
 };
 
 async function startCamera(deviceId) {
+  // Pressing twice would open the camera twice, and one of them could never be turned off.
+  $("camera-toggle").disabled = $("camera-list").disabled = true;
+  try {
+    await openCamera(deviceId);
+  } finally {
+    $("camera-toggle").disabled = $("camera-list").disabled = false;
+  }
+}
+
+async function openCamera(deviceId) {
   camera.stop($("video"));
   showCamera(false);
   const track = await camera.start($("video"), deviceId);
@@ -451,7 +488,7 @@ function updateWatching() {
       onLook: showLook,
       onVisit: guard(saveVisit),
       onError: (err) => {
-        $("status").textContent = "Detection is off.";
+        $("status").textContent = "Detection has a problem. Trying again.";
         say(err.message, true);
       },
     });
@@ -464,6 +501,7 @@ function stopWatching() {
     watch.stop();
     guard(watchLog.stop)();
   }
+  keepUnfinished([]);
   onScreen = [];
   $("name-pet").hidden = $("naming").hidden = true;
 }
@@ -492,6 +530,7 @@ let onScreen = []; // the pets in the latest look
 function showLook(seen, visits) {
   const choices = roomPets();
   onScreen = seen;
+  if (visits.length !== openVisits.length || Date.now() - keptAt > KEEP_EVERY) keepUnfinished(visits);
   guard(() => watchLog.note(Date.now(), markedTypes(), room))();
   areaTool.show($("layer"), areas, seen.map((pet) =>
     ({ box: pet.box, text: labelFor(pet.track, choices), sure: whoIsIt(pet.track, choices).sure })));
@@ -529,8 +568,8 @@ $("name-pet").onclick = () => {
 };
 
 // Tapping a pet on the video does the same.
-$("video").parentElement.addEventListener("pointerdown", (event) => {
-  if (event.currentTarget.classList.contains("drawing") || roomPets().filter(canDetect).length < 2) return;
+$("video").parentElement.addEventListener("click", (event) => {
+  if (areaTool.isDrawing() || roomPets().filter(canDetect).length < 2) return;
   const r = event.currentTarget.getBoundingClientRect();
   const x = (event.clientX - r.left) / r.width;
   const y = (event.clientY - r.top) / r.height;
@@ -538,11 +577,41 @@ $("video").parentElement.addEventListener("pointerdown", (event) => {
   if (pet) askName(pet);
 });
 
+// Visits still going on are kept in this browser, in case the page closes before they end.
+const KEEP_EVERY = 5000;
+let openVisits = [];
+let keptAt = 0;
+
+function keepUnfinished(visits) {
+  openVisits = visits;
+  keptAt = Date.now();
+  storage.saveUnfinished(visits.filter((visit) => isLongEnough(visit) || doubtAbout(visit)).map(recordOf));
+}
+addEventListener("pagehide", () => keepUnfinished(openVisits));
+
+async function restoreUnfinished() {
+  for (const visit of await storage.takeUnfinished()) {
+    if (visit.guess === null || pets.some(({ id }) => id === visit.guess)) await storage.addVisit(visit);
+  }
+}
+
 async function saveVisit(visit) {
   if (!roomPets().some(canDetect)) return;
+  const saving = storage.addVisit(recordOf(visit));
+  keepUnfinished(openVisits.filter((other) => other !== visit));
+  await saving;
+}
+
+// A visit the way storage.js saves it.
+function recordOf(visit) {
+  if (visit.described !== visit.picture) { // this takes a moment, so only when there is a clearer picture
+    visit.described = visit.picture;
+    visit.photo = visit.picture.toDataURL("image/jpeg", 0.8);
+    visit.looks = looksOrNull(visit.picture);
+  }
   const { pet, sure } = whoIsIt(visit.track, roomPets());
   const doubt = doubtAbout(visit);
-  await storage.addVisit({
+  return {
     pet_id: sure && !doubt ? pet.id : null, // not counted for any pet until you choose
     doubt,
     guess: pet?.id ?? null,
@@ -550,9 +619,18 @@ async function saveVisit(visit) {
     type: visit.type,
     start: visit.start,
     seconds: Math.round(lengthOf(visit) / 1000),
-    photo: visit.picture.toDataURL("image/jpeg", 0.8),
-    looks: describe(visit.picture),
-  });
+    photo: visit.photo,
+    looks: visit.looks,
+  };
+}
+
+// The visit matters more than what it can teach, so save it even if the detector has a problem.
+function looksOrNull(picture) {
+  try {
+    return describe(picture);
+  } catch {
+    return null;
+  }
 }
 
 function setAreas(changed) {
@@ -637,6 +715,7 @@ showTheme();
 
 function showUser(user) {
   $("login").hidden = Boolean(user);
+  $("loading").textContent = "Loading your pets.";
   $("loading").hidden = !user;
   $("account").hidden = !user;
   $("email").textContent = user?.email ?? "";
@@ -684,14 +763,21 @@ $("copy-no").onclick = () => {
 
 if (storage.usesCloud) $("where").textContent = "Video stays on this device. Records and visit pictures sync to your account.";
 
+// Until your pets are loaded, the problem also stays on the page in place of "Loading your pets."
+function showProblem(text) {
+  $("loading").textContent = text;
+  say(text, true);
+}
+
 guard(() => storage.open({
   onChange: show,
   onUser: showUser,
-  onProblem: (text) => say(text, true),
-}))();
+  onProblem: showProblem,
+}).catch((err) => showProblem(err.message)))();
 
 setInterval(() => {
   // Keeps "5 min ago" correct, but never interrupts someone using the list.
   if (!$("pets").contains(document.activeElement)) drawPets();
+  drawEvents();
   if (!$("alert-list").contains(document.activeElement)) drawAlerts();
 }, 60000);

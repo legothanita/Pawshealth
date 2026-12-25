@@ -1,9 +1,9 @@
 // Saves everything in your own Firebase database, so all your devices show the same thing.
 // Photos are kept inside the database, because Firebase's file storage needs a paid plan.
+import { WEEK } from "./alerts.js";
 import config from "./firebase-config.js";
 
 const SDK = "https://www.gstatic.com/firebasejs/13.5.1";
-const WEEK = 7 * 24 * 60 * 60 * 1000;
 const PATIENCE = 15000; // how long to wait for the database before suggesting what is wrong
 
 export const isSetUp = Boolean(config);
@@ -23,7 +23,8 @@ export async function connect(onUser, onProblem) {
     [app, authTools, fs] = await Promise.all(
       ["app", "auth", "firestore"].map((part) => import(`${SDK}/firebase-${part}.js`)));
   } catch {
-    throw new Error("Firebase could not be loaded. Check your internet connection, then refresh the page.");
+    reloadWhenOnline();
+    throw new Error("Can't reach Firebase. Check your internet connection. This page keeps trying by itself.");
   }
   const project = app.initializeApp(config);
   auth = authTools.getAuth(project);
@@ -32,6 +33,15 @@ export async function connect(onUser, onProblem) {
     localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }),
   });
   authTools.onAuthStateChanged(auth, onUser);
+}
+
+// Refreshes the page, but only once both this site and Firebase can be reached.
+async function reloadWhenOnline() {
+  const canReach = (url) => fetch(url, { cache: "no-store" }).then(({ ok }) => ok, () => false);
+  do {
+    await new Promise((resolve) => setTimeout(resolve, 10000));
+  } while (!(await canReach(location.href)) || !(await canReach(`${SDK}/firebase-app.js`)));
+  location.reload();
 }
 
 export async function signIn(email, password) {

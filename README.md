@@ -66,7 +66,8 @@ The details in `firebase-config.js` are meant to be public. Never put your passw
    Press the button again for each extra bowl or toilet. To remove one area, press its name under the video, such as **Food 2 ×**.
 4. Leave the page open and visible, with the computer awake and the room lit.
 
-A visit is saved when the pet has been gone for 15 seconds. Toilet visits under 5 seconds are ignored.
+A visit is saved when the pet has been gone for 15 seconds. If the page closes during a visit, the visit so far is
+saved the next time you open the site in the same browser. Toilet visits under 5 seconds are ignored.
 
 A food visit counts as a meal when the pet stays in one spot at the bowl for 10 seconds or more. So walking past is ignored.
 The app asks you, and counts nothing until you answer, when the pet:

@@ -4,7 +4,7 @@ const ALERT_AFTER_MINUTES = 24 * 60; // to test, change 24 * 60 to 1, then chang
 
 const ALERT_AFTER = ALERT_AFTER_MINUTES * 60 * 1000;
 const DAY = 24 * 60 * 60 * 1000;
-const WEEK = 7 * DAY; // the app loads this much history
+export const WEEK = 7 * DAY; // the app loads this much history
 
 const CHECKS = [
   { area: "eat", types: ["eat"] },

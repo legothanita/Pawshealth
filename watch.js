@@ -5,25 +5,29 @@ import { Tracks } from "./tracks.js";
 import { VisitTracker } from "./visits.js";
 
 const LOOK_EVERY = 500; // milliseconds
+const MANY_ERRORS = 10; // one bad look is skipped, this many in a row means something is wrong
+const TRY_AGAIN = 10000;
 
 let current = null; // the watch in progress
 let screenLock = null;
 
 export const isWatching = () => current !== null;
 
-// getAreas: () => areas.  getPets: () => your pets.  onLook: (pets, visits).  onVisit: (visit).  onError: (error).
+// getAreas: () => areas.  getPets: () => your pets.  onLook: (pets, visits).  onVisit: (visit).
+// onError: (error), after which it keeps trying by itself.
 export async function start(video, { getAreas, getPets, onLook, onVisit, onError }) {
   const me = { tracker: new VisitTracker(onVisit) };
   const tracks = new Tracks();
   const movement = new detector.Movement();
   current = me;
-  try {
-    await detector.load();
-    await studyPhotos(getPets());
-    if (current !== me) return;
-    keepScreenOn();
-    while (current === me) {
-      const now = Date.now();
+  keepScreenOn();
+  let errors = 0;
+  while (current === me) {
+    const now = Date.now();
+    try {
+      await detector.load();
+      await studyPhotos(getPets());
+      if (current !== me) return;
       if (video.readyState >= 2) {
         const pets = detector.findPets(video);
         tracks.update(now, pets);
@@ -37,11 +41,18 @@ export async function start(video, { getAreas, getPets, onLook, onVisit, onError
         me.tracker.update(now, pets, getAreas());
         onLook(pets, me.tracker.active);
       }
-      await new Promise((resolve) => setTimeout(resolve, Math.max(100, now + LOOK_EVERY - Date.now())));
+      errors = 0;
+    } catch (err) {
+      if (current !== me) return;
+      errors++;
+      if (!detector.isLoaded()) errors = MANY_ERRORS; // the download failed, so there is nothing to skip
+      if (errors >= MANY_ERRORS) {
+        onError(err);
+        detector.unload(); // start again with a new one
+      }
     }
-  } catch (err) {
-    if (current === me) stop();
-    onError(err);
+    const wait = errors >= MANY_ERRORS ? TRY_AGAIN : LOOK_EVERY;
+    await new Promise((resolve) => setTimeout(resolve, Math.max(100, now + wait - Date.now())));
   }
 }
 
