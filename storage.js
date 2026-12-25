@@ -159,16 +159,20 @@ export const skipCopy = () => remember("copied", "yes");
 export const getCameraGroup = () => remember("group") ?? "";
 export const saveCameraGroup = (id) => remember("group", id === null ? "" : String(id));
 
-// Where the food and toilet are in the picture: { eat: box, toilet: box }. Each group has its own,
+// Where the food and toilets are in the picture: { eat: [box, ...], toilet: [box, ...] }. Each group has its own,
 // because the camera is in another place. A new group starts with the areas marked before groups existed.
 const areasKey = (groupId) => (groupId === null ? "areas" : `areas ${groupId}`);
 
 export function getAreas(groupId) {
+  let saved = null;
   try {
-    return JSON.parse(remember(areasKey(groupId)) ?? remember("areas")) ?? {};
+    saved = JSON.parse(remember(areasKey(groupId)) ?? remember("areas"));
   } catch {
-    return {};
+    // unreadable, so start with no areas
   }
+  // Before there could be several areas, each type had one box instead of a list.
+  const list = (type) => [saved?.[type] ?? []].flat();
+  return { eat: list("eat"), toilet: list("toilet") };
 }
 
 export const saveAreas = (areas, groupId) => remember(areasKey(groupId), JSON.stringify(areas));

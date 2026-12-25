@@ -464,6 +464,7 @@ function stopWatching() {
 function useRoom(id) {
   room = id;
   areas = storage.getAreas(room);
+  showAreaList();
 }
 
 $("camera-group").onchange = () => {
@@ -475,19 +476,22 @@ $("camera-group").onchange = () => {
   updateWatching();
 };
 
+// The kinds of area this camera has: "eat", "toilet", both or none.
+const markedTypes = () => Object.keys(areas).filter((type) => areas[type].length);
+
 let onScreen = []; // the pets in the latest look
 
 function showLook(seen, visits) {
   const choices = roomPets();
   onScreen = seen;
-  guard(() => watchLog.note(Date.now(), Object.keys(areas), room))();
+  guard(() => watchLog.note(Date.now(), markedTypes(), room))();
   areaTool.show($("layer"), areas, seen.map((pet) =>
     ({ box: pet.box, text: labelFor(pet.track, choices), sure: whoIsIt(pet.track, choices).sure })));
   $("name-pet").hidden = !seen.length || choices.filter(canDetect).length < 2;
   const now = visits.filter(isLongEnough).map((visit) =>
     `${labelFor(visit.track, choices)} ${PLACE[visit.type]} for ${howLong(Math.round((visit.lastSeen - visit.start) / 1000))}`);
-  $("status").textContent = now.length ? `${now.join(". ")}.` : Object.keys(areas).length
-    ? "Watching for your pets." : "Mark the food or toilet area to record visits.";
+  $("status").textContent = now.length ? `${now.join(". ")}.` : markedTypes().length
+    ? "Watching for your pets." : "Add a food or toilet area to record visits.";
 }
 
 // Asks who a pet on the video is, and remembers how it looks.
@@ -541,21 +545,33 @@ async function saveVisit(visit) {
   });
 }
 
+function setAreas(changed) {
+  areas = changed;
+  storage.saveAreas(areas, room);
+  showAreaList();
+  updateWatching();
+}
+
+// One button for each area, to remove only that one.
+function showAreaList() {
+  $("area-list").replaceChildren(...areaTool.named(areas).map(({ type, box, name }) =>
+    el("button", {
+      ariaLabel: `Remove ${name} area`,
+      onclick: () => setAreas({ ...areas, [type]: areas[type].filter((other) => other !== box) }),
+    }, `${name} ×`)));
+  $("clear-areas").hidden = !markedTypes().length;
+}
+
 const markArea = (type, name) => guard(async () => {
   say(`Drag a box on the video around the spot where your pet stands to use the ${name}.`);
   const box = await areaTool.draw($("video").parentElement, $("layer"), type);
   if (!box) return;
-  areas = { ...areas, [type]: box };
-  storage.saveAreas(areas, room);
-  updateWatching();
+  setAreas({ ...areas, [type]: [...areas[type], box] });
 });
 $("mark-eat").onclick = markArea("eat", "food bowl");
 $("mark-toilet").onclick = markArea("toilet", "toilet");
-$("clear-areas").onclick = () => {
-  areas = {};
-  storage.saveAreas(areas, room);
-  updateWatching();
-};
+$("clear-areas").onclick = () => setAreas({ eat: [], toilet: [] });
+showAreaList();
 
 // ---------- Add a pet ----------
 

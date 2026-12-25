@@ -54,10 +54,14 @@ export function draw(screen, layer, type) {
 
 export const cancel = () => cancelDrawing?.();
 
+// Every area with the name you see: "Food", or "Food 1" and "Food 2" when there are more.
+export const named = (areas) => Object.entries(areas).flatMap(([type, boxes]) =>
+  boxes.map((box, i) => ({ type, box, name: boxes.length > 1 ? `${LABEL[type]} ${i + 1}` : LABEL[type] })));
+
 // seen: [{ box, text, sure }]
 export function show(layer, areas, seen) {
   layer.replaceChildren(
-    ...Object.entries(areas).map(([type, box]) => boxOn(`area ${type}`, LABEL[type], box)),
+    ...named(areas).map(({ type, box, name }) => boxOn(`area ${type}`, name, box)),
     ...seen.map(({ box, text, sure }) => boxOn(sure ? "seen" : "seen guess", text, box)),
   );
 }

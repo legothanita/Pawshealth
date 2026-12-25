@@ -79,6 +79,8 @@ input:not([type=file]), select { min-height: 44px; padding: 6px 10px; border: 1p
 .tools { margin-top: 10px; gap: 8px; }
 .tools #name-pet, #area-buttons { width: 100%; }
 #area-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#area-list { grid-column: 1 / -1; justify-content: center; gap: 8px; }
+#area-list:empty { display: none; }
 #clear-areas { grid-column: 1 / -1; justify-self: center; }
 #naming { margin-top: 10px; background: var(--paper); }
 #naming { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }

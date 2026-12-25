@@ -61,7 +61,8 @@ The details in `firebase-config.js` are meant to be public. Never put your passw
 1. Add each cat or dog with several clear photos, 5 or more if they look alike: front, both sides and back.
    Only that pet should be in the photo. Each pet can have up to 12.
 2. Press **Start camera**. Point it so the food bowl or toilet, and the space around it, is in view.
-3. Press **Mark food area** and drag a box around the spot where your pet stands to eat. Do the same for the toilet.
+3. Press **Add food area** and drag a box around the spot where your pet stands to eat. Do the same for the toilet.
+   Press the button again for each extra bowl or toilet. To remove one area, press its name under the video, such as **Food 2 ×**.
 4. Leave the page open and visible, with the computer awake and the room lit.
 
 A visit is saved when the pet has been gone for 15 seconds. Visits under 5 seconds are ignored.
