@@ -25,8 +25,8 @@ export function findAlerts(pets, events, watches, now) {
       const last = own.length ? Math.max(...own) : null;
       const since = last ?? Math.max(pet.created_at, now - WEEK);
       if (now - since < ALERT_AFTER) continue;
-      const unnamed = records.filter((event) => event.pet_id === null && endOf(event) > since).length;
-      const times = watches.filter((watch) => watch.areas.includes(area));
+      const unnamed = records.filter((event) => event.pet_id === null && couldSee(event, pet) && endOf(event) > since).length;
+      const times = watches.filter((watch) => watch.areas.includes(area) && couldSee(watch, pet));
       alerts.push({ key: `${pet.id} ${area}`, pet, area, last, since, unnamed, watched: covered(times, now - DAY, now) });
     }
   }
@@ -44,6 +44,9 @@ export function pickDue(alerts, sent, now) {
   for (const { key, last } of due) after[key] = { last, next: now + DAY };
   return { due, after };
 }
+
+// A camera set to a group only looks for the pets in it. One without a group looks for all pets.
+const couldSee = (record, pet) => record.group_id == null || record.group_id === pet.group_id;
 
 const endOf = (event) => event.created_at + (event.seconds ?? 0) * 1000;
 

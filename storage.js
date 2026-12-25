@@ -9,14 +9,16 @@ export const MAX_PHOTOS = 12;
 export const usesCloud = cloud.isSetUp;
 
 const store = usesCloud ? cloud : local;
-let data = { pets: [], examples: [], events: [], watches: [], settings: [] };
+let data = { pets: [], examples: [], events: [], watches: [], settings: [], groups: [] };
 
-// onChange({ pets, events, watches, settings, fresh }) runs now and after every change. onUser(user) runs when someone signs in or out.
+// onChange({ pets, groups, events, watches, settings, fresh }) runs now and after every change.
+// onUser(user) runs when someone signs in or out.
 export async function open({ onChange, onUser, onProblem }) {
   const received = (latest) => {
-    data = latest;
+    data = withoutDeletedGroups(latest);
     onChange({
       pets: petsWithExamples(),
+      groups: [...data.groups].sort((a, b) => a.created_at - b.created_at),
       events: recentEvents(),
       watches: data.watches,
       settings: Object.fromEntries(data.settings.map((setting) => [setting.id, setting])),
@@ -31,6 +33,15 @@ export async function open({ onChange, onUser, onProblem }) {
 }
 
 export const { signIn, signOut } = cloud;
+
+// group_id is null for "no group". Records of a deleted group, or from before groups existed, become null too.
+function withoutDeletedGroups(latest) {
+  const known = new Set(latest.groups.map(({ id }) => id));
+  const clean = (item) => ({ ...item, group_id: known.has(item.group_id) ? item.group_id : null });
+  return {
+    ...latest, pets: latest.pets.map(clean), events: latest.events.map(clean), watches: latest.watches.map(clean),
+  };
+}
 
 function petsWithExamples() {
   const byAge = (a, b) => a.created_at - b.created_at;
@@ -48,11 +59,29 @@ function recentEvents() {
   return data.events.filter((event) => event.created_at >= start).sort((a, b) => b.created_at - a.created_at);
 }
 
-export function addPet({ name, species, photos }) {
+export function addPet({ name, species, group_id, photos }) {
   const cleanName = name.trim();
   if (!cleanName) throw new Error("Please give your pet a name.");
-  return store.addPet({ name: cleanName, species, created_at: Date.now() }, photos);
+  return store.addPet({ name: cleanName, species, group_id, created_at: Date.now() }, photos);
 }
+
+// ---------- Groups: pets that share a room ----------
+
+function groupName(name, ownId) {
+  const clean = name.trim();
+  if (!clean) throw new Error("Please give the group a name.");
+  if (data.groups.some((group) => group.id !== ownId && group.name.toLowerCase() === clean.toLowerCase())) {
+    throw new Error(`There is already a group called ${clean}.`);
+  }
+  return clean;
+}
+
+export const addGroup = async (name) => store.add("groups", { name: groupName(name), created_at: Date.now() });
+export const renameGroup = async (id, name) => store.change("groups", id, { name: groupName(name, id) });
+export const deleteGroup = (id) => store.remove("groups", id); // its pets stay, without a group
+export const setPetGroup = (petId, groupId) => store.change("pets", petId, { group_id: groupId });
+
+// ---------- Pets, photos and activity ----------
 
 export const deletePet = (id) => store.removePet(id);
 
@@ -80,8 +109,9 @@ export const addEvent = ({ pet_id, type, note }) =>
 
 // A visit the camera saw. "seconds" is how long it lasted and "looks" describes the pet's appearance.
 // pet_id is null when the app isn't sure. "guess" is then its best idea, and you decide.
-export const addVisit = ({ pet_id, guess, type, start, seconds, photo, looks }) =>
-  store.add("events", { pet_id, guess, type, seconds, photo, looks, note: "", source: "camera", created_at: start });
+// group_id is the group the camera was watching, or null for all pets.
+export const addVisit = ({ pet_id, guess, group_id, type, start, seconds, photo, looks }) =>
+  store.add("events", { pet_id, guess, group_id, type, seconds, photo, looks, note: "", source: "camera", created_at: start });
 
 export async function setVisitPet(event, petId) {
   await store.change("events", event.id, { pet_id: petId });
@@ -90,7 +120,7 @@ export async function setVisitPet(event, petId) {
 
 export const deleteEvent = (id) => store.remove("events", id);
 
-// When a camera was watching which areas: { start, end, areas: ["eat", "toilet"] }.
+// When a camera was watching which areas: { start, end, areas: ["eat", "toilet"], group_id }.
 // Alerts use this to say when a visit may simply have been missed.
 export const addWatch = (watch) => store.add("watches", watch);
 export const extendWatch = (id, end) => store.change("watches", id, { end });
@@ -126,16 +156,23 @@ export const skipCopy = () => remember("copied", "yes");
 
 // ---------- Settings for this device ----------
 
-// Where the food and toilet are in the picture: { eat: box, toilet: box }.
-export function getAreas() {
+// The group this device's camera watches, as text, or "" for all pets.
+export const getCameraGroup = () => remember("group") ?? "";
+export const saveCameraGroup = (id) => remember("group", id === null ? "" : String(id));
+
+// Where the food and toilet are in the picture: { eat: box, toilet: box }. Each group has its own,
+// because the camera is in another place. A new group starts with the areas marked before groups existed.
+const areasKey = (groupId) => (groupId === null ? "areas" : `areas ${groupId}`);
+
+export function getAreas(groupId) {
   try {
-    return JSON.parse(remember("areas")) ?? {};
+    return JSON.parse(remember(areasKey(groupId)) ?? remember("areas")) ?? {};
   } catch {
     return {};
   }
 }
 
-export const saveAreas = (areas) => remember("areas", JSON.stringify(areas));
+export const saveAreas = (areas, groupId) => remember(areasKey(groupId), JSON.stringify(areas));
 
 // "dark" or "light". index.html reads it before the page is drawn.
 export const saveTheme = (theme) => remember("theme", theme);

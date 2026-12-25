@@ -87,6 +87,15 @@ input:not([type=file]), select { min-height: 44px; padding: 6px 10px; border: 1p
 
 .pet { padding: 16px 0; border-bottom: 1px solid var(--line); }
 .pet:first-child { padding-top: 0; }
+.pet:has(+ h3) { border-bottom: 0; }
+#pets h3 { margin: 20px 0 0; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-size: .95rem; }
+#pets h3:first-child { margin-top: 0; }
+.pet-group { display: flex; gap: 10px; align-items: center; margin-top: 8px; color: var(--muted); font-size: .9rem; }
+.pet-group select { flex: 1; min-width: 0; color: var(--ink); }
+.group { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.group input { flex: 1; min-width: 0; }
+#camera-group-pick { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin-top: 10px; }
+#camera-group { font-weight: 600; }
 .pet-top { display: flex; gap: 12px; align-items: center; }
 .pet-top .quiet { align-self: flex-start; margin: -10px -8px 0 0; }
 .pet-info { flex: 1; min-width: 0; overflow-wrap: anywhere; }

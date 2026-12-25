@@ -63,7 +63,7 @@ export async function signOut() {
 const all = (kind) => fs.collection(db, "users", userId, kind);
 const one = (kind, id) => fs.doc(db, "users", userId, kind, id);
 
-// Calls callback with { pets, examples, events, watches, settings, fresh } now, and again whenever any device
+// Calls callback with { pets, examples, events, watches, settings, groups, fresh } now, and again whenever any device
 // changes something. fresh is false while showing the copy on this device, which may be out of date.
 export function start(callback, uid) {
   userId = uid;
@@ -77,6 +77,7 @@ export function start(callback, uid) {
     events: fs.query(all("events"), fs.where("created_at", ">=", Date.now() - WEEK)),
     watches: fs.query(all("watches"), fs.where("end", ">=", Date.now() - WEEK)),
     settings: all("settings"),
+    groups: all("groups"),
   };
   for (const [kind, source] of Object.entries(sources)) {
     fs.onSnapshot(source, { includeMetadataChanges: true }, (result) => {
@@ -157,14 +158,16 @@ export async function removePet(id) {
 }
 
 // Copies what local.js saved. Using the same ids each time means copying twice makes no duplicates.
-export async function copyFrom({ pets, examples, events }, deviceName) {
+export async function copyFrom({ pets, examples, events, groups }, deviceName) {
   const newId = (kind, id) => `${deviceName}-${kind}-${id}`;
   const petId = (id) => (id == null ? null : newId("pets", id));
+  const groupId = (id) => (id == null ? null : newId("groups", id));
   const items = [
-    ...pets.map(({ id, ...pet }) => ["pets", id, pet]),
+    ...groups.map(({ id, ...group }) => ["groups", id, group]),
+    ...pets.map(({ id, ...pet }) => ["pets", id, { ...pet, group_id: groupId(pet.group_id) }]),
     ...examples.map(({ id, ...example }) => ["examples", id, { ...example, pet_id: petId(example.pet_id) }]),
     ...events.map(({ id, ...event }) =>
-      ["events", id, { ...event, pet_id: petId(event.pet_id), guess: petId(event.guess) }]),
+      ["events", id, { ...event, pet_id: petId(event.pet_id), guess: petId(event.guess), group_id: groupId(event.group_id) }]),
   ];
   for (let i = 0; i < items.length; i += 20) {
     const batch = fs.writeBatch(db);

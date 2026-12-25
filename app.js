@@ -15,11 +15,13 @@ const VERB = { eat: "ate", poop: "pooped" };
 const PLACE = { eat: "at the food area", toilet: "at the toilet area" }; // for visits the camera saw
 
 let pets = [];
+let groups = []; // { id, name }, pets that share a room
+let room = null; // id of the group this device's camera watches, or null for all pets
 let events = [];
 let watches = []; // when a camera was watching
 let settings = {}; // shared by all devices
 let fresh = false; // false while the data may be out of date
-let areas = storage.getAreas();
+let areas = storage.getAreas(room);
 let newPhotos = []; // for the pet being added
 const openPhotos = new Set(); // ids of pets whose photo list is open
 const drafts = new Map(); // pet id -> note being typed, so redrawing never loses it
@@ -84,6 +86,18 @@ function summary(pet, types) {
     + (today.length ? `. Today: ${count}${seconds ? `, ${howLong(seconds)}` : ""}` : "");
 }
 
+// The pets the camera on this device can be looking at.
+const roomPets = () => (room === null ? pets : pets.filter((pet) => pet.group_id === room));
+
+// Fills a group menu, and returns the id behind a menu's choice.
+function fillGroups(menu, noneText, chosen) {
+  menu.replaceChildren(el("option", { value: "" }, noneText),
+    ...groups.map((group) => el("option", { value: group.id }, group.name)));
+  menu.value = chosen ?? "";
+  if (menu.selectedIndex < 0) menu.value = "";
+}
+const chosenGroup = (menu) => groups.find(({ id }) => String(id) === menu.value)?.id ?? null;
+
 // ---------- Drawing ----------
 
 function petCard(pet) {
@@ -116,7 +130,14 @@ function petCard(pet) {
       note,
       el("button", { className: "eat", onclick: log("eat") }, "Ate"),
       el("button", { className: "poop", onclick: log("poop") }, "Pooped")),
+    ...(groups.length ? [groupMenu(pet)] : []),
     photoList(pet, photos));
+}
+
+function groupMenu(pet) {
+  const menu = el("select", { onchange: guard(() => storage.setPetGroup(pet.id, chosenGroup(menu))) });
+  fillGroups(menu, "No group", pet.group_id);
+  return el("label", { className: "pet-group" }, "Group ", menu);
 }
 
 function photoList(pet, photos) {
@@ -153,10 +174,44 @@ $("photo-files").onchange = guard(async (event) => {
 
 function drawPets() {
   const typingFor = document.activeElement?.dataset.pet; // another device may update the list while you type
+  // Pets under the name of their group, then the ones without a group.
+  const sections = [...groups, { id: null, name: "No group" }]
+    .map((group) => ({ name: group.name, members: pets.filter((pet) => pet.group_id === group.id) }))
+    .filter(({ members }) => members.length);
   $("pets").replaceChildren(...(pets.length
-    ? pets.map(petCard)
+    ? sections.flatMap(({ name, members }) =>
+      [...(groups.length ? [el("h3", {}, name)] : []), ...members.map(petCard)])
     : [el("p", { className: "empty" }, "No pets yet. Add your first one below.")]));
   if (typingFor) $("pets").querySelector(`[data-pet="${CSS.escape(typingFor)}"]`)?.focus();
+}
+
+function drawGroups() {
+  fillGroups($("camera-group"), "All pets", room);
+  $("camera-group-pick").hidden = !groups.length;
+  const adding = $("pet-form").elements.group;
+  fillGroups(adding, "No group", chosenGroup(adding));
+  $("pet-group-pick").hidden = !groups.length;
+
+  // Don't replace a name while it is being changed.
+  const typing = document.activeElement ?? document.body;
+  if (typing.matches("#group-list input") && typing.value !== typing.defaultValue) return;
+  $("group-list").replaceChildren(...groups.map((group) => {
+    const name = el("input", { defaultValue: group.name, maxLength: 40, ariaLabel: `Name of group ${group.name}` });
+    name.onchange = async () => {
+      try {
+        await storage.renameGroup(group.id, name.value);
+      } catch (err) {
+        name.value = group.name;
+        say(err.message, true);
+      }
+    };
+    const remove = guard(async () => {
+      if (!confirm(`Delete the group ${group.name}? Its pets and their records stay.`)) return;
+      await storage.deleteGroup(group.id);
+    });
+    return el("div", { className: "group" }, name,
+      el("button", { type: "button", className: "quiet", onclick: remove, ariaLabel: `Delete group ${group.name}` }, "Delete"));
+  }));
 }
 
 // What the camera saw, with a way to say or correct which pet it was.
@@ -167,7 +222,9 @@ function visitText(event) {
   })();
   const current = pets.find((pet) => pet.id === event.pet_id);
   const guess = !current && pets.find((pet) => pet.id === event.guess);
-  const choices = pets.filter((pet) => canDetect(pet) || pet === current);
+  const couldBe = (pet) => canDetect(pet) && (event.group_id === null || pet.group_id === event.group_id);
+  const inGroup = pets.filter((pet) => couldBe(pet) || pet === current);
+  const choices = inGroup.length ? inGroup : pets.filter(canDetect); // its pets may have moved to another group
   const who = el("select", { ariaLabel: "Which pet was this?", onchange: () => setPet(choices.find(({ id }) => String(id) === who.value).id) },
     ...(current ? [] : [el("option", { value: "", disabled: true, selected: true }, "Which pet?")]),
     ...choices.map((pet) => el("option", { value: pet.id, selected: pet === current }, pet.name)));
@@ -200,8 +257,9 @@ function drawEvents() {
       await storage.deleteEvent(event.id);
     });
     const byCamera = event.source === "camera";
+    const place = groups.find((group) => group.id === event.group_id)?.name;
     list.append(el("li", {},
-      el("time", {}, when.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })),
+      el("time", {}, when.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }), place ? ` · ${place}` : ""),
       ...(byCamera ? [el("img", { src: event.photo, alt: "What the camera saw" })] : []),
       el("div", { className: "what" }, ...(byCamera ? visitText(event) : [
         `${names.get(event.pet_id) ?? "Removed pet"} `,
@@ -214,9 +272,13 @@ function drawEvents() {
 
 // Runs whenever anything was saved, here or on another device.
 function show(latest) {
-  ({ pets, events, watches, settings, fresh } = latest);
+  const chosen = latest.groups.find(({ id }) => String(id) === storage.getCameraGroup())?.id ?? null;
+  if (chosen !== room) stopWatching(); // before the pets change, so visits still going on are saved correctly
+  ({ pets, groups, events, watches, settings, fresh } = latest);
+  if (chosen !== room) useRoom(chosen);
   $("loading").hidden = true;
   $("home").hidden = $("tabs").hidden = false;
+  drawGroups();
   drawPets();
   drawEvents();
   drawAlerts();
@@ -364,15 +426,12 @@ $("camera-list").onchange = guard((event) => startCamera(event.target.value));
 // Starts or stops watching, depending on what is set up, and says what is missing.
 function updateWatching() {
   const missing = !camera.isOn() ? "Start the camera to detect visits automatically."
-    : !pets.some(canDetect) ? "Add a cat or dog to detect visits automatically."
+    : !roomPets().some(canDetect) ? (room === null
+      ? "Add a cat or dog to detect visits automatically."
+      : `Put a cat or dog in ${groups.find(({ id }) => id === room).name} to detect visits automatically.`)
     : null;
   if (missing) {
-    if (watch.isWatching()) {
-      watch.stop();
-      guard(watchLog.stop)();
-    }
-    onScreen = [];
-    $("name-pet").hidden = $("naming").hidden = true;
+    stopWatching();
     $("status").textContent = missing;
     areaTool.show($("layer"), camera.isOn() ? areas : {}, []);
   } else if (!watch.isWatching()) {
@@ -380,7 +439,7 @@ function updateWatching() {
     areaTool.show($("layer"), areas, []);
     watch.start($("video"), {
       getAreas: () => areas,
-      getPets: () => pets,
+      getPets: roomPets,
       onLook: showLook,
       onVisit: guard(saveVisit),
       onError: (err) => {
@@ -391,16 +450,42 @@ function updateWatching() {
   }
 }
 
+// Saves visits that are still going on, for the pets and group being watched until now.
+function stopWatching() {
+  if (watch.isWatching()) {
+    watch.stop();
+    guard(watchLog.stop)();
+  }
+  onScreen = [];
+  $("name-pet").hidden = $("naming").hidden = true;
+}
+
+// Points this device's camera at another group. Call stopWatching first, and updateWatching after.
+function useRoom(id) {
+  room = id;
+  areas = storage.getAreas(room);
+}
+
+$("camera-group").onchange = () => {
+  const id = chosenGroup($("camera-group"));
+  areaTool.cancel();
+  stopWatching();
+  storage.saveCameraGroup(id);
+  useRoom(id);
+  updateWatching();
+};
+
 let onScreen = []; // the pets in the latest look
 
 function showLook(seen, visits) {
+  const choices = roomPets();
   onScreen = seen;
-  guard(() => watchLog.note(Date.now(), Object.keys(areas)))();
+  guard(() => watchLog.note(Date.now(), Object.keys(areas), room))();
   areaTool.show($("layer"), areas, seen.map((pet) =>
-    ({ box: pet.box, text: labelFor(pet.track, pets), sure: whoIsIt(pet.track, pets).sure })));
-  $("name-pet").hidden = !seen.length || pets.filter(canDetect).length < 2;
+    ({ box: pet.box, text: labelFor(pet.track, choices), sure: whoIsIt(pet.track, choices).sure })));
+  $("name-pet").hidden = !seen.length || choices.filter(canDetect).length < 2;
   const now = visits.filter(isLongEnough).map((visit) =>
-    `${labelFor(visit.track, pets)} ${PLACE[visit.type]} for ${howLong(Math.round((visit.lastSeen - visit.start) / 1000))}`);
+    `${labelFor(visit.track, choices)} ${PLACE[visit.type]} for ${howLong(Math.round((visit.lastSeen - visit.start) / 1000))}`);
   $("status").textContent = now.length ? `${now.join(". ")}.` : Object.keys(areas).length
     ? "Watching for your pets." : "Mark the food or toilet area to record visits.";
 }
@@ -421,19 +506,19 @@ function askName(seen) {
   $("naming").replaceChildren(
     el("img", { src: picture.toDataURL("image/jpeg", 0.8), alt: "The pet to name" }),
     el("span", {}, "Who is this?"),
-    ...pets.filter(canDetect).map((pet) => el("button", { onclick: choose(pet) }, pet.name)),
+    ...roomPets().filter(canDetect).map((pet) => el("button", { onclick: choose(pet) }, pet.name)),
     el("button", { className: "quiet", onclick: close }, "Cancel"));
   $("naming").hidden = false;
 }
 
 $("name-pet").onclick = () => {
-  const pet = onScreen.find(({ track }) => !whoIsIt(track, pets).sure) ?? onScreen[0];
+  const pet = onScreen.find(({ track }) => !whoIsIt(track, roomPets()).sure) ?? onScreen[0];
   if (pet) askName(pet);
 };
 
 // Tapping a pet on the video does the same.
 $("video").parentElement.addEventListener("pointerdown", (event) => {
-  if (event.currentTarget.classList.contains("drawing") || pets.filter(canDetect).length < 2) return;
+  if (event.currentTarget.classList.contains("drawing") || roomPets().filter(canDetect).length < 2) return;
   const r = event.currentTarget.getBoundingClientRect();
   const x = (event.clientX - r.left) / r.width;
   const y = (event.clientY - r.top) / r.height;
@@ -442,11 +527,12 @@ $("video").parentElement.addEventListener("pointerdown", (event) => {
 });
 
 async function saveVisit(visit) {
-  if (!pets.some(canDetect)) return;
-  const { pet, sure } = whoIsIt(visit.track, pets);
+  if (!roomPets().some(canDetect)) return;
+  const { pet, sure } = whoIsIt(visit.track, roomPets());
   await storage.addVisit({
     pet_id: sure ? pet.id : null, // not counted for any pet until you choose
     guess: pet?.id ?? null,
+    group_id: room,
     type: visit.type,
     start: visit.start,
     seconds: Math.round((visit.lastSeen - visit.start) / 1000),
@@ -460,14 +546,14 @@ const markArea = (type, name) => guard(async () => {
   const box = await areaTool.draw($("video").parentElement, $("layer"), type);
   if (!box) return;
   areas = { ...areas, [type]: box };
-  storage.saveAreas(areas);
+  storage.saveAreas(areas, room);
   updateWatching();
 });
 $("mark-eat").onclick = markArea("eat", "food bowl");
 $("mark-toilet").onclick = markArea("toilet", "toilet");
 $("clear-areas").onclick = () => {
   areas = {};
-  storage.saveAreas(areas);
+  storage.saveAreas(areas, room);
   updateWatching();
 };
 
@@ -486,11 +572,26 @@ $("photo-pick").onclick = () => pickPhotos((images) => setPhotos([...newPhotos, 
 $("pet-form").onsubmit = guard(async (event) => {
   event.preventDefault();
   const form = event.target;
-  await storage.addPet({ name: form.elements.name.value, species: form.elements.species.value, photos: newPhotos });
+  await storage.addPet({
+    name: form.elements.name.value,
+    species: form.elements.species.value,
+    group_id: chosenGroup(form.elements.group),
+    photos: newPhotos,
+  });
   form.reset();
   setPhotos([]);
   $("add-pet").open = false;
   say("Pet saved.");
+});
+
+// ---------- Groups ----------
+
+$("group-form").onsubmit = guard(async (event) => {
+  event.preventDefault();
+  const { name } = event.target.elements;
+  await storage.addGroup(name.value);
+  say(`Added ${name.value.trim()}. Now choose this group on each pet that lives there.`);
+  event.target.reset();
 });
 
 // ---------- Dark mode ----------

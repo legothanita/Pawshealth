@@ -1,14 +1,14 @@
 // Saves everything in this browser only (IndexedDB). Used until Firebase is set up.
 // local.js and cloud.js have the same functions, so storage.js can use either one.
 
-const KINDS = ["pets", "examples", "events", "watches", "settings"];
+const KINDS = ["pets", "examples", "events", "watches", "settings", "groups"];
 
 let database = null;
 let onData = () => {};
 
 function connect() {
   database ??= new Promise((resolve, reject) => {
-    const open = indexedDB.open("pawshealth", 4);
+    const open = indexedDB.open("pawshealth", 5);
     open.onupgradeneeded = ({ oldVersion }) => {
       const tx = open.transaction;
       if (oldVersion < 1) {
@@ -23,7 +23,8 @@ function connect() {
         if (oldVersion === 1) moveOldPhotos(tx.objectStore("pets"), examples);
       }
       if (oldVersion < 3) open.result.createObjectStore("watches", { keyPath: "id", autoIncrement: true });
-      open.result.createObjectStore("settings", { keyPath: "id" });
+      if (oldVersion < 4) open.result.createObjectStore("settings", { keyPath: "id" });
+      open.result.createObjectStore("groups", { keyPath: "id", autoIncrement: true });
     };
     open.onsuccess = () => {
       open.result.onversionchange = () => open.result.close();
@@ -67,7 +68,7 @@ async function run(kinds, mode, action) {
 
 const readAll = (kind) => run([kind], "readonly", (tx) => tx.objectStore(kind).getAll());
 
-// Everything saved here, as { pets, examples, events, watches, settings }.
+// Everything saved here, as { pets, examples, events, watches, settings, groups }.
 export async function everything() {
   const lists = await Promise.all(KINDS.map(readAll));
   return Object.fromEntries(KINDS.map((kind, i) => [kind, lists[i]]));

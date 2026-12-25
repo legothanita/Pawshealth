@@ -4,17 +4,18 @@ import * as storage from "./storage.js";
 const SAVE_EVERY = 5 * 60 * 1000;
 const BREAK = 60 * 1000; // no look for this long means the computer slept or the page was hidden
 
-let current = null; // { id, areas, lastLook, lastSave }
+let current = null; // { id, areas, groupId, lastLook, lastSave }
 
-// Call after every look at the camera.
-export async function note(now, areaNames) {
+// Call after every look at the camera. groupId is the group being watched, or null for all pets.
+export async function note(now, areaNames, groupId) {
   const areas = [...areaNames].sort();
-  if (current && (now - current.lastLook > BREAK || String(current.areas) !== String(areas))) await stop();
+  if (current && (now - current.lastLook > BREAK || current.groupId !== groupId
+    || String(current.areas) !== String(areas))) await stop();
   if (!areas.length) return;
   if (!current) {
-    const me = { areas, lastLook: now, lastSave: now };
+    const me = { areas, groupId, lastLook: now, lastSave: now };
     current = me;
-    me.id = storage.addWatch({ start: now, end: now, areas });
+    me.id = storage.addWatch({ start: now, end: now, areas, group_id: groupId });
     await me.id;
     return;
   }

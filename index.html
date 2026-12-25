@@ -74,6 +74,7 @@
         <label id="camera-pick" hidden>Camera <select id="camera-list"></select></label>
         <button id="camera-toggle" class="primary">Start camera</button>
       </div>
+      <label id="camera-group-pick" hidden>This camera watches <select id="camera-group"></select></label>
       <div class="row tools">
         <button id="name-pet" hidden>Name the pet on screen</button>
         <div class="row" id="area-buttons" hidden>
@@ -101,6 +102,7 @@
               <option value="other">Other</option>
             </select>
           </label>
+          <label id="pet-group-pick" hidden>Group <select name="group"></select></label>
           <div class="photo-row">
             <button type="button" id="photo-snap">Take photo from camera</button>
             <button type="button" id="photo-pick">Choose photos</button>
@@ -108,6 +110,16 @@
           <div id="photo-preview" class="photos"></div>
           <p class="hint">Add 5 or more if you can: front, both sides and back, with only this pet in each photo.</p>
           <button class="primary">Save pet</button>
+        </form>
+      </details>
+
+      <details id="groups">
+        <summary>Groups</summary>
+        <p class="hint">Make a group for each room, so the camera there only looks for the pets that live in it.</p>
+        <div id="group-list"></div>
+        <form id="group-form">
+          <label>New group <input name="name" maxlength="40" required autocomplete="off" placeholder="Living room"></label>
+          <button>Add group</button>
         </form>
       </details>
     </section>
