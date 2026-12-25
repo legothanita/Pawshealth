@@ -34,12 +34,15 @@ export async function open({ onChange, onUser, onProblem }) {
 
 export const { signIn, signOut } = cloud;
 
-// group_id is null for "no group". Records of a deleted group, or from before groups existed, become null too.
+// Pets have group_ids, a list, because a pet can live in several rooms. Visits and watches have one group_id,
+// or null for "all pets". Deleted groups are left out, and older pets had a single group_id.
 function withoutDeletedGroups(latest) {
   const known = new Set(latest.groups.map(({ id }) => id));
   const clean = (item) => ({ ...item, group_id: known.has(item.group_id) ? item.group_id : null });
+  const cleanPet = ({ group_id, group_ids = [group_id], ...pet }) =>
+    ({ ...pet, group_ids: group_ids.filter((id) => known.has(id)) });
   return {
-    ...latest, pets: latest.pets.map(clean), events: latest.events.map(clean), watches: latest.watches.map(clean),
+    ...latest, pets: latest.pets.map(cleanPet), events: latest.events.map(clean), watches: latest.watches.map(clean),
   };
 }
 
@@ -59,10 +62,10 @@ function recentEvents() {
   return data.events.filter((event) => event.created_at >= start).sort((a, b) => b.created_at - a.created_at);
 }
 
-export function addPet({ name, species, group_id, photos }) {
+export function addPet({ name, species, group_ids, photos }) {
   const cleanName = name.trim();
   if (!cleanName) throw new Error("Please give your pet a name.");
-  return store.addPet({ name: cleanName, species, group_id, created_at: Date.now() }, photos);
+  return store.addPet({ name: cleanName, species, group_ids, created_at: Date.now() }, photos);
 }
 
 // ---------- Groups: pets that share a room ----------
@@ -78,8 +81,8 @@ function groupName(name, ownId) {
 
 export const addGroup = async (name) => store.add("groups", { name: groupName(name), created_at: Date.now() });
 export const renameGroup = async (id, name) => store.change("groups", id, { name: groupName(name, id) });
-export const deleteGroup = (id) => store.remove("groups", id); // its pets stay, without a group
-export const setPetGroup = (petId, groupId) => store.change("pets", petId, { group_id: groupId });
+export const deleteGroup = (id) => store.remove("groups", id); // its pets stay
+export const setPetGroups = (petId, groupIds) => store.change("pets", petId, { group_ids: groupIds });
 
 // ---------- Pets, photos and activity ----------
 

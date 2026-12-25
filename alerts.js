@@ -46,7 +46,7 @@ export function pickDue(alerts, sent, now) {
 }
 
 // A camera set to a group only looks for the pets in it. One without a group looks for all pets.
-const couldSee = (record, pet) => record.group_id == null || record.group_id === pet.group_id;
+const couldSee = (record, pet) => record.group_id == null || pet.group_ids.includes(record.group_id);
 
 const endOf = (event) => event.created_at + (event.seconds ?? 0) * 1000;
 

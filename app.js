@@ -23,6 +23,7 @@ let settings = {}; // shared by all devices
 let fresh = false; // false while the data may be out of date
 let areas = storage.getAreas(room);
 let newPhotos = []; // for the pet being added
+let newGroups = [];
 const openPhotos = new Set(); // ids of pets whose photo list is open
 const drafts = new Map(); // pet id -> note being typed, so redrawing never loses it
 
@@ -87,7 +88,7 @@ function summary(pet, types) {
 }
 
 // The pets the camera on this device can be looking at.
-const roomPets = () => (room === null ? pets : pets.filter((pet) => pet.group_id === room));
+const roomPets = () => (room === null ? pets : pets.filter((pet) => pet.group_ids.includes(room)));
 
 // Fills a group menu, and returns the id behind a menu's choice.
 function fillGroups(menu, noneText, chosen) {
@@ -130,14 +131,20 @@ function petCard(pet) {
       note,
       el("button", { className: "eat", onclick: log("eat") }, "Ate"),
       el("button", { className: "poop", onclick: log("poop") }, "Pooped")),
-    ...(groups.length ? [groupMenu(pet)] : []),
+    ...(groups.length ? [el("div", { className: "pet-groups", role: "group", ariaLabel: `Groups for ${pet.name}` },
+      ...groupBoxes(pet.group_ids, guard((ids) => storage.setPetGroups(pet.id, ids)), pet.id))] : []),
     photoList(pet, photos));
 }
 
-function groupMenu(pet) {
-  const menu = el("select", { onchange: guard(() => storage.setPetGroup(pet.id, chosenGroup(menu))) });
-  fillGroups(menu, "No group", pet.group_id);
-  return el("label", { className: "pet-group" }, "Group ", menu);
+// One checkbox per group, because a pet can live in several rooms. onChange gets the ids of the ticked ones.
+function groupBoxes(chosen, onChange, key) {
+  const boxes = groups.map((group) => {
+    const box = el("input", { type: "checkbox", checked: chosen.includes(group.id) });
+    box.dataset.pet = `${key} ${group.id}`; // keeps the focus here when the list is redrawn
+    box.onchange = () => onChange(groups.filter((_, i) => boxes[i].checked).map(({ id }) => id));
+    return box;
+  });
+  return groups.map((group, i) => el("label", {}, boxes[i], group.name));
 }
 
 function photoList(pet, photos) {
@@ -174,10 +181,17 @@ $("photo-files").onchange = guard(async (event) => {
 
 function drawPets() {
   const typingFor = document.activeElement?.dataset.pet; // another device may update the list while you type
-  // Pets under the name of their group, then the ones without a group.
-  const sections = [...groups, { id: null, name: "No group" }]
-    .map((group) => ({ name: group.name, members: pets.filter((pet) => pet.group_id === group.id) }))
-    .filter(({ members }) => members.length);
+  // Pets under the names of their groups, then the ones without a group. Each pet is listed once.
+  const byGroups = new Map();
+  for (const group of [...groups, null]) {
+    for (const pet of pets) {
+      const own = groups.filter(({ id }) => pet.group_ids.includes(id));
+      if ((own[0] ?? null) !== group) continue;
+      const name = own.map((each) => each.name).join(" + ") || "No group";
+      byGroups.set(name, [...(byGroups.get(name) ?? []), pet]);
+    }
+  }
+  const sections = [...byGroups].map(([name, members]) => ({ name, members }));
   $("pets").replaceChildren(...(pets.length
     ? sections.flatMap(({ name, members }) =>
       [...(groups.length ? [el("h3", {}, name)] : []), ...members.map(petCard)])
@@ -188,9 +202,8 @@ function drawPets() {
 function drawGroups() {
   fillGroups($("camera-group"), "All pets", room);
   $("camera-group-pick").hidden = !groups.length;
-  const adding = $("pet-form").elements.group;
-  fillGroups(adding, "No group", chosenGroup(adding));
-  $("pet-group-pick").hidden = !groups.length;
+  $("new-pet-groups").replaceChildren(...groupBoxes(newGroups, (ids) => (newGroups = ids), "new"));
+  $("new-pet-groups").hidden = !groups.length;
 
   // Don't replace a name while it is being changed.
   const typing = document.activeElement ?? document.body;
@@ -222,7 +235,7 @@ function visitText(event) {
   })();
   const current = pets.find((pet) => pet.id === event.pet_id);
   const guess = !current && pets.find((pet) => pet.id === event.guess);
-  const couldBe = (pet) => canDetect(pet) && (event.group_id === null || pet.group_id === event.group_id);
+  const couldBe = (pet) => canDetect(pet) && (event.group_id === null || pet.group_ids.includes(event.group_id));
   const inGroup = pets.filter((pet) => couldBe(pet) || pet === current);
   const choices = inGroup.length ? inGroup : pets.filter(canDetect); // its pets may have moved to another group
   const who = el("select", { ariaLabel: "Which pet was this?", onchange: () => setPet(choices.find(({ id }) => String(id) === who.value).id) },
@@ -575,11 +588,13 @@ $("pet-form").onsubmit = guard(async (event) => {
   await storage.addPet({
     name: form.elements.name.value,
     species: form.elements.species.value,
-    group_id: chosenGroup(form.elements.group),
+    group_ids: newGroups.filter((id) => groups.some((group) => group.id === id)),
     photos: newPhotos,
   });
   form.reset();
   setPhotos([]);
+  newGroups = [];
+  drawGroups();
   $("add-pet").open = false;
   say("Pet saved.");
 });
@@ -590,7 +605,7 @@ $("group-form").onsubmit = guard(async (event) => {
   event.preventDefault();
   const { name } = event.target.elements;
   await storage.addGroup(name.value);
-  say(`Added ${name.value.trim()}. Now choose this group on each pet that lives there.`);
+  say(`Added ${name.value.trim()}. Now tick this group on each pet that goes there.`);
   event.target.reset();
 });
 

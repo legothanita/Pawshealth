@@ -83,13 +83,13 @@ The first start downloads the detector (about 35 MB) from jsDelivr and Google. V
 ## Groups, for pets in different rooms
 
 1. Under **My pets > Groups**, add a group for each room, such as Living room and Bedroom. You can rename or delete them there.
-2. On each pet, choose its **Group**.
+2. On each pet, tick every group it goes to. A pet that visits both rooms gets both ticks.
 3. On the device in each room, set **This camera watches** to that room. Each device remembers its own choice,
    and each group has its own food and toilet areas.
 
 The camera then only looks for pets in that group, so pets from other rooms are never suggested. With one cat in a group,
 it is named straight away. If two rooms are watched at once, use one device with a camera in each room.
-If a pet moves to another room, change its group. A camera set to **All pets** looks for every pet.
+A camera set to **All pets** looks for every pet.
 
 ## Alerts
 

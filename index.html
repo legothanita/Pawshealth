@@ -102,7 +102,7 @@
               <option value="other">Other</option>
             </select>
           </label>
-          <label id="pet-group-pick" hidden>Group <select name="group"></select></label>
+          <div id="new-pet-groups" class="pet-groups" role="group" aria-label="Groups" hidden></div>
           <div class="photo-row">
             <button type="button" id="photo-snap">Take photo from camera</button>
             <button type="button" id="photo-pick">Choose photos</button>
@@ -115,7 +115,7 @@
 
       <details id="groups">
         <summary>Groups</summary>
-        <p class="hint">Make a group for each room, so the camera there only looks for the pets that live in it.</p>
+        <p class="hint">Make a group for each room, so the camera there only looks for the pets that go there. A pet can be in more than one.</p>
         <div id="group-list"></div>
         <form id="group-form">
           <label>New group <input name="name" maxlength="40" required autocomplete="off" placeholder="Living room"></label>

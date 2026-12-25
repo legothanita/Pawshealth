@@ -90,8 +90,9 @@ input:not([type=file]), select { min-height: 44px; padding: 6px 10px; border: 1p
 .pet:has(+ h3) { border-bottom: 0; }
 #pets h3 { margin: 20px 0 0; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-size: .95rem; }
 #pets h3:first-child { margin-top: 0; }
-.pet-group { display: flex; gap: 10px; align-items: center; margin-top: 8px; color: var(--muted); font-size: .9rem; }
-.pet-group select { flex: 1; min-width: 0; color: var(--ink); }
+.pet-groups { display: flex; flex-wrap: wrap; gap: 0 18px; margin-top: 6px; }
+.pet-groups label { display: flex; gap: 8px; align-items: center; min-height: 40px; min-width: 0; overflow-wrap: anywhere; cursor: pointer; font-size: .9rem; }
+.pet-groups input { flex: none; width: 20px; height: 20px; min-height: 0 !important; margin: 0; accent-color: var(--ink); }
 .group { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
 .group input { flex: 1; min-width: 0; }
 #camera-group-pick { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin-top: 10px; }

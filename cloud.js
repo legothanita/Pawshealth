@@ -164,7 +164,9 @@ export async function copyFrom({ pets, examples, events, groups }, deviceName) {
   const groupId = (id) => (id == null ? null : newId("groups", id));
   const items = [
     ...groups.map(({ id, ...group }) => ["groups", id, group]),
-    ...pets.map(({ id, ...pet }) => ["pets", id, { ...pet, group_id: groupId(pet.group_id) }]),
+    ...pets.map(({ id, ...pet }) => ["pets", id, {
+      ...pet, group_ids: (pet.group_ids ?? [pet.group_id]).filter((group) => group != null).map(groupId),
+    }]),
     ...examples.map(({ id, ...example }) => ["examples", id, { ...example, pet_id: petId(example.pet_id) }]),
     ...events.map(({ id, ...event }) =>
       ["events", id, { ...event, pet_id: petId(event.pet_id), guess: petId(event.guess), group_id: groupId(event.group_id) }]),
