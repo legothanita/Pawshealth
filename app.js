@@ -426,7 +426,7 @@ function showCamera(on) {
 // Match the box to the camera's shape, so drawn areas line up with the picture.
 $("video").onresize = () => {
   const { videoWidth, videoHeight } = $("video");
-  if (videoWidth) $("video").parentElement.style.aspectRatio = `${videoWidth} / ${videoHeight}`;
+  if (videoWidth) $("video").parentElement.style.setProperty("--shape", videoWidth / videoHeight);
 };
 
 async function startCamera(deviceId) {

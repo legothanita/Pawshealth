@@ -23,10 +23,13 @@
 body {
   margin: 0 auto;
   max-width: 1440px;
-  padding: 0 16px calc(88px + env(safe-area-inset-bottom)); /* room for the tabs at the bottom */
+  --side: 16px; /* empty space at the left and right */
+  /* The safe areas keep things clear of the iPhone's notch and home bar. The 88px is room for the tabs. */
+  padding: env(safe-area-inset-top) max(var(--side), env(safe-area-inset-right)) calc(88px + env(safe-area-inset-bottom)) max(var(--side), env(safe-area-inset-left));
   background: var(--paper);
   color: var(--ink);
   font: 16px/1.5 system-ui, "Segoe UI", "Leelawadee UI", Thonburi, sans-serif;
+  -webkit-text-size-adjust: 100%; /* or iPhones make some text bigger when held sideways */
 }
 
 header { display: flex; gap: 12px; align-items: center; min-height: 56px; }
@@ -47,20 +50,34 @@ section { min-width: 0; padding: 16px; border: 1px solid var(--line); border-rad
 .camera { padding: 0; border: 0; }
 
 button, input, select { font: inherit; color: inherit; }
-button { min-height: 44px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); cursor: pointer; }
-button:hover { border-color: var(--ink); }
-button.primary:hover { opacity: .85; }
+button { min-height: 44px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); cursor: pointer; touch-action: manipulation; }
 button.primary { background: var(--ink); border-color: var(--ink); color: var(--paper); }
 button.quiet { min-height: 44px; padding: 2px 8px; border-color: transparent; background: none; color: var(--muted); font-size: .875rem; }
-button.quiet:hover { color: var(--ink); text-decoration: underline; }
+/* Only with a mouse. On a touch screen these would stay on after a tap. */
+@media (hover: hover) {
+  button:hover { border-color: var(--ink); }
+  button.primary:hover { opacity: .85; }
+  button.quiet:hover { border-color: transparent; color: var(--ink); text-decoration: underline; }
+}
 input:not([type=file]), select { min-height: 44px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); max-width: 100%; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
 .row, .photo-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .hint, .empty { margin: 10px 0 0; color: var(--muted); font-size: .9rem; }
 
-/* The camera's own shape is set in app.js. Only limit the width here, or drawn areas would not line up. */
-.screen { position: relative; aspect-ratio: 16 / 9; margin: 0 -16px; overflow: hidden; background: #111; }
+/* --shape is the camera's width divided by its height, set in app.js. An iPhone held upright gives a tall picture.
+   --tallest is how much of the window it may fill. If it would be taller, the side margins grow, so the picture
+   gets smaller but keeps its shape, and drawn areas still line up. */
+.screen {
+  --shape: calc(16 / 9);
+  --tallest: 62svh;
+  --edge: calc(-1 * var(--side)); /* phones: use the full width */
+  position: relative;
+  aspect-ratio: var(--shape);
+  margin: 0 max(var(--edge), (100% - var(--tallest) * var(--shape)) / 2);
+  overflow: hidden;
+  background: #111;
+}
 .screen video { width: 100%; height: 100%; object-fit: contain; display: block; }
 .screen p { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: #bbb; }
 
@@ -68,7 +85,7 @@ input:not([type=file]), select { min-height: 44px; padding: 6px 10px; border: 1p
 #layer { position: absolute; inset: 0; pointer-events: none; }
 /* White lines with a dark edge show up on any picture, in both themes. Line styles tell the boxes apart. */
 #layer div { position: absolute; border: 2px solid #fff; border-radius: 4px; outline: 1px solid rgb(0 0 0 / .6); }
-#layer span { position: absolute; top: 0; left: 0; padding: 0 6px; background: #fff; color: #000; font-size: .8rem; }
+#layer span { position: absolute; top: 0; left: 0; padding: 0 6px; background: #fff; color: #000; font-size: .8rem; white-space: nowrap; }
 #layer .eat { border-style: dashed; }
 #layer .toilet { border-style: dotted; }
 #layer .seen { border-width: 3px; }
@@ -85,7 +102,8 @@ input:not([type=file]), select { min-height: 44px; padding: 6px 10px; border: 1p
 #naming { margin-top: 10px; background: var(--paper); }
 #naming { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
 #naming img { width: 72px; height: 72px; border-radius: 6px; object-fit: cover; }
-#status { flex: 1 1 200px; margin: 0; font-weight: 600; }
+#camera-toggle { flex: 1 0 auto; } /* fills its row when it has one to itself */
+#status { flex: 100 1 200px; margin: 0; font-weight: 600; }
 
 .pet { padding: 16px 0; border-bottom: 1px solid var(--line); }
 .pet:first-child { padding-top: 0; }
@@ -109,7 +127,7 @@ input:not([type=file]), select { min-height: 44px; padding: 6px 10px; border: 1p
 .pet-log button { font-weight: 600; }
 
 details { margin-top: 14px; }
-summary { padding: 8px 0; cursor: pointer; font-weight: 600; color: var(--ink); }
+summary { padding: 10px 0; cursor: pointer; font-weight: 600; color: var(--ink); }
 form { display: grid; gap: 12px; margin-top: 12px; justify-items: start; }
 form > label { display: grid; gap: 4px; width: 100%; }
 .photos { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -153,7 +171,7 @@ form > label { display: grid; gap: 4px; width: 100%; }
 
 /* Stays in view while you scroll, until you dismiss it. */
 #banner { position: sticky; top: calc(8px + env(safe-area-inset-top)); z-index: 1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0 16px; padding: 12px 16px; border-radius: 14px; background: var(--ink); color: var(--paper); }
-#banner p { flex: 1 1 240px; min-width: 0; margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+#banner p { flex: 1 1 100%; min-width: 0; margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 #banner button { border-color: var(--paper); background: none; }
 #banner #banner-open { background: var(--paper); color: var(--ink); }
 
@@ -167,32 +185,43 @@ main.away { position: fixed; top: 0; left: -200vw; width: 100vw; }
 .alert .row { margin-top: 10px; }
 
 @media (min-width: 640px) {
-  body { padding: 0 24px 48px; }
+  body { --side: 24px; padding-bottom: calc(48px + env(safe-area-inset-bottom)); }
+  #banner p { flex-basis: 0; }
   header { gap: 24px; min-height: 64px; }
   h1 { font-size: 1.5rem; }
   #tabs { position: static; padding: 0; border: 0; background: none; }
   #tabs button { flex: none; min-height: 44px; }
   #tabs button[aria-selected=true] { box-shadow: inset 0 -3px var(--ink); }
-  .screen { margin: 0; border-radius: 14px; }
+  .screen { --edge: 0px; border-radius: 14px; }
+  #camera-toggle { flex-grow: 0; }
   .tools #name-pet, #area-buttons { width: auto; }
   #area-buttons { display: flex; }
   #alerts { max-width: 760px; margin: 0 auto; }
 }
 
-/* Computers: a large camera with the pets beside it. */
-@media (min-width: 960px) {
-  main { grid-template: "camera pets" auto "timeline pets" 1fr / minmax(0, 1fr) 320px; gap: 24px; align-items: start; }
+/* iPads held upright: a large camera, with the pets and the visits side by side below it. */
+@media (min-width: 700px) {
+  main { grid-template: "camera camera" auto "pets timeline" auto / minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
   .camera { grid-area: camera; }
   .my-pets { grid-area: pets; }
   .timeline { grid-area: timeline; }
 }
 
-/* Keep the whole picture and its buttons on screen when the window is wide but not tall. */
-@media (min-width: 960px) and (min-height: 600px) {
-  .screen { width: min(100%, (100vh - 200px) * 16 / 9); margin: 0 auto; }
+/* Computers, and iPads held sideways: the pets are beside the camera. */
+@media (min-width: 960px) and (orientation: landscape) {
+  main { grid-template: "camera pets" auto "timeline pets" 1fr / minmax(0, 1fr) 340px; }
+  .screen { --tallest: max(240px, 100svh - 200px); } /* leaves room for the buttons below */
 }
 
-/* A phone held sideways. */
-@media (max-height: 599px) and (orientation: landscape) {
-  .screen { width: min(100%, 90vh * 16 / 9); margin: 0 auto; }
+/* iPhones held sideways: the buttons are beside the camera, because there is no room below it. */
+@media (max-height: 500px) and (min-width: 560px) and (orientation: landscape) {
+  .camera { display: grid; grid-template: repeat(5, auto) 1fr / minmax(0, 1fr) minmax(230px, 36%); column-gap: 16px; align-items: start; }
+  .camera > * { grid-column: 2; }
+  .camera > .screen { --tallest: calc(100svh - 24px); grid-area: 1 / 1 / -1; width: auto; }
+  .camera-bar { margin-top: 0; }
+  #camera-toggle { flex-grow: 1; }
+  #area-buttons { display: grid; }
+  .tools #name-pet, #area-buttons { width: 100%; }
+  #area-buttons button { padding: 6px 8px; font-size: .9rem; }
+  #banner { position: static; } /* it would cover most of the picture */
 }
