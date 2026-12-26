@@ -2,6 +2,7 @@
 // Photos are kept inside the database, because Firebase's file storage needs a paid plan.
 import { WEEK } from "./alerts.js";
 import config from "./firebase-config.js";
+import { NOT_OURS } from "./recognizer.js";
 
 const SDK = "https://www.gstatic.com/firebasejs/13.5.1";
 const PATIENCE = 15000; // how long to wait for the database before suggesting what is wrong
@@ -154,7 +155,7 @@ export async function removePet(id) {
 // Copies what local.js saved. Using the same ids each time means copying twice makes no duplicates.
 export async function copyFrom({ pets, examples, events, groups }, deviceName) {
   const newId = (kind, id) => `${deviceName}-${kind}-${id}`;
-  const petId = (id) => (id == null ? null : newId("pets", id));
+  const petId = (id) => (id == null || id === NOT_OURS ? id ?? null : newId("pets", id));
   const groupId = (id) => (id == null ? null : newId("groups", id));
   const items = [
     ...groups.map(({ id, ...group }) => ["groups", id, group]),

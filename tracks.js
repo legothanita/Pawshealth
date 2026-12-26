@@ -13,7 +13,7 @@ export class Tracks {
     for (const pet of pets) {
       let track = matched.get(pet);
       if (!track) {
-        track = { species: {}, matches: new Map(), confirmed: null, lastCompared: 0 };
+        track = { species: {}, matches: new Map(), confirmed: null, lastCompared: 0, compared: 0, isStranger: false };
         this.all.push(track);
       }
       track.box = pet.box;

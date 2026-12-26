@@ -7,7 +7,7 @@ import * as watchLog from "./watchlog.js";
 import { dismiss, findAlerts, notDismissed } from "./alerts.js";
 import { doubtAbout, isLongEnough, isResting, lengthOf } from "./visits.js";
 import { describe } from "./detector.js";
-import { canDetect, labelFor, needsMore, whoIsIt } from "./recognizer.js";
+import { canDetect, isSameAnimal, labelFor, needsMore, NOT_OURS, whoIsIt } from "./recognizer.js";
 
 const $ = (id) => document.getElementById(id);
 const VERB = { eat: "ate", poop: "pooped" };
@@ -16,9 +16,10 @@ const DOUBT = { // why a food visit may not have been a meal, see visits.js
   pacing: "It kept moving around near the bowl.",
   long: "It stayed longer than most meals.",
 };
-const PLACE = { eat: "at the food area", toilet: "at the toilet area" }; // for visits the camera saw
+const PLACE = { eat: "at the food area", toilet: "at the toilet area", stranger: "seen by the camera" }; // for visits the camera saw
 
 let pets = [];
+let strays = []; // how the animals look that you said are not yours
 let groups = []; // { id, name }, pets that share a room
 let room = null; // id of the group this device's camera watches, or null for all pets
 let events = [];
@@ -92,7 +93,13 @@ function summary(pet, types) {
 }
 
 // The pets the camera on this device can be looking at.
-const roomPets = () => (room === null ? pets : pets.filter((pet) => pet.group_ids.includes(room)));
+const roomPets = () => [...pets.filter((pet) => room === null || pet.group_ids.includes(room)), notOurs()];
+
+// "cat", or "dog" if you only have dogs.
+const animal = () => (pets.some(({ species }) => species === "dog") && !pets.some(({ species }) => species === "cat") ? "dog" : "cat");
+
+// Stands in for a pet, so an animal that isn't yours can be recognized and chosen the same way.
+const notOurs = () => ({ id: NOT_OURS, name: `Not our ${animal()}`, examples: strays });
 
 // Fills a group menu, and returns the id behind a menu's choice.
 function fillGroups(menu, noneText, chosen) {
@@ -159,7 +166,7 @@ function photoList(pet, photos) {
       el("button", { onclick: () => pickPhotos((images) => storage.addPhotos(pet.id, images)) }, "Add photos"),
       el("button", { onclick: guard(() => storage.addPhotos(pet.id, [camera.photoFromVideo($("video"))])) }, "Take photo from camera")),
     ...(canDetect(pet) && photos.length < 5
-      ? [el("p", { className: "hint" }, "5 or more photos help the app tell similar pets apart. Try front, both sides and back.")] : []));
+      ? [el("p", { className: "hint" }, "5 or more photos help the app tell pets apart, and notice one that isn't yours. Try front, both sides and back.")] : []));
   list.ontoggle = () => (list.open ? openPhotos.add(pet.id) : openPhotos.delete(pet.id));
   return list;
 }
@@ -234,29 +241,38 @@ function drawGroups() {
 // What the camera saw, with a way to say or correct which pet it was.
 function visitText(event) {
   const setPet = (petId) => guard(async () => {
-    await storage.setVisitPet(event, petId);
-    say("Thanks. The app will use this to recognize your pets better.");
+    const same = petId === NOT_OURS // one answer is enough for every visit of the same stray
+      ? waitingStrangers().filter((other) => other.id !== event.id && isSameAnimal(other.looks, event.looks)) : [];
+    for (const each of [event, ...same]) await storage.setVisitPet(each, petId);
+    say(petId === NOT_OURS ? "Thanks. The app will remember that this one isn't yours."
+      : "Thanks. The app will use this to recognize your pets better.");
   })();
-  const current = pets.find((pet) => pet.id === event.pet_id);
+  const current = [...pets, notOurs()].find((pet) => pet.id === event.pet_id);
   const guess = !current && pets.find((pet) => pet.id === event.guess);
   const couldBe = (pet) => canDetect(pet) && (event.group_id === null || pet.group_ids.includes(event.group_id));
   const inGroup = pets.filter((pet) => couldBe(pet) || pet === current);
-  const choices = inGroup.length ? inGroup : pets.filter(canDetect); // its pets may have moved to another group
-  const unsure = !current && event.doubt; // it may not have been a meal
+  const stranger = event.doubt === "stranger"; // it may be a pet from another group too
+  const choices = [...(inGroup.length && !stranger ? inGroup : pets.filter(canDetect)), notOurs()];
+  const unsure = !current && !stranger && event.doubt; // it may not have been a meal
   const who = el("select", { ariaLabel: "Which pet was this?", onchange: () => {
     who.blur(); // done choosing, so the list may be drawn again
     setPet(choices.find(({ id }) => String(id) === who.value).id);
   } },
     ...(current ? [] : [el("option", { value: "", disabled: true, selected: true }, unsure ? "Who ate?" : "Which pet?")]),
-    ...choices.map((pet) => el("option", { value: pet.id, selected: pet === current }, pet.name)));
+    ...choices.map((pet) => el("option", { value: pet.id, selected: pet.id === current?.id }, pet.name)));
   return [
-    current && choices.length === 1 ? current.name : who,
+    who,
     " ",
     el("strong", { className: event.type }, PLACE[event.type]),
     ` for ${howLong(event.seconds)}`,
+    ...(stranger && !current ? [el("p", { className: "hint" },
+      `It doesn't look like any of your pets. Is it your ${animal()}?`)] : []),
     ...(unsure ? [el("p", { className: "hint" }, `${DOUBT[event.doubt]} Was it eating?`)] : []),
     ...(guess ? [el("button", { className: "guess", onclick: () => setPet(guess.id) }, unsure ? `${guess.name} ate` : `It's ${guess.name}`)] : []),
     ...(unsure ? [el("button", { className: "guess", onclick: guard(() => storage.deleteEvent(event.id)) }, "Not eating")] : []),
+    ...(stranger && !current ? [
+      el("button", { className: "guess", onclick: () => setPet(NOT_OURS) }, notOurs().name),
+      el("button", { className: "guess", onclick: () => startNewPet(event.photo) }, "Add as a new pet")] : []),
   ];
 }
 
@@ -317,7 +333,7 @@ let restored = false; // whether visits from a closed page were saved
 function show(latest) {
   const chosen = latest.groups.find(({ id }) => String(id) === storage.getCameraGroup())?.id ?? null;
   if (chosen !== room) stopWatching(); // before the pets change, so visits still going on are saved correctly
-  ({ pets, groups, events, watches, fresh } = latest);
+  ({ pets, strays, groups, events, watches, fresh } = latest);
   if (chosen !== room) useRoom(chosen);
   $("loading").hidden = true;
   $("home").hidden = $("tabs").hidden = false;
@@ -337,8 +353,20 @@ function show(latest) {
 
 // ---------- Alerts ----------
 
+// Strangers you haven't answered about yet, newest first.
+const waitingStrangers = () => events.filter(({ doubt, pet_id }) => doubt === "stranger" && pet_id === null);
+
+// Pets with no record for a day, and one alert for all the strangers you haven't answered about.
+function allAlerts() {
+  const strangers = waitingStrangers();
+  return [
+    ...(strangers.length ? [{ key: "strangers", strangers, last: strangers[0].created_at }] : []),
+    ...findAlerts(pets, events, watches, Date.now()),
+  ];
+}
+
 function drawAlerts() {
-  const alerts = findAlerts(pets, events, watches, Date.now());
+  const alerts = allAlerts();
   $("alert-count").hidden = !alerts.length;
   $("alert-count").textContent = alerts.length;
   document.title = alerts.length ? `(${alerts.length}) Pawshealth` : "Pawshealth";
@@ -351,8 +379,9 @@ function drawAlerts() {
   drawBanner(alerts);
 }
 
-const headline = ({ pet, area, since }) =>
-  `${pet.name}: no ${area === "eat" ? "eating" : "toilet visit"} recorded for ${longWait(Date.now() - since)}`;
+const headline = ({ pet, area, since, strangers }) => (strangers
+  ? `Is this your ${animal()}? One that isn't on your list was seen ${ago(strangers[0].created_at)}`
+  : `${pet.name}: no ${area === "eat" ? "eating" : "toilet visit"} recorded for ${longWait(Date.now() - since)}`);
 
 // Shows alerts at the top of the page, whichever part of it you are looking at.
 function drawBanner(alerts) {
@@ -371,12 +400,25 @@ $("banner-open").onclick = () => {
   scrollTo(0, 0);
 };
 $("banner-dismiss").onclick = () => {
-  dismissed = dismiss(findAlerts(pets, events, watches, Date.now()), dismissed, Date.now());
+  dismissed = dismiss(allAlerts(), dismissed, Date.now());
   storage.saveDismissed(dismissed);
   drawAlerts();
 };
 
+function strangerCard(alert) {
+  const { strangers } = alert;
+  return el("div", { className: "alert" },
+    el("strong", {}, headline(alert)),
+    el("div", { className: "row" }, ...strangers.slice(0, 5).map(({ photo }) => el("img", { src: photo, alt: "What the camera saw" }))),
+    el("p", {}, `${strangers.length === 1 ? "1 visit waits" : `${strangers.length} visits wait`} for your answer, and nothing is counted until then.`),
+    el("div", { className: "row" }, el("button", { onclick: () => {
+      openTab("home");
+      $("unknown").scrollIntoView();
+    } }, "Answer")));
+}
+
 function alertCard(alert) {
+  if (alert.strangers) return strangerCard(alert);
   const { pet, area, last, since, unnamed, watched } = alert;
   const eating = area === "eat";
   const log = (type) => guard(async () => {
@@ -487,6 +529,7 @@ function updateWatching() {
       getPets: roomPets,
       onLook: showLook,
       onVisit: guard(saveVisit),
+      onStranger: guard(saveStranger),
       onError: (err) => {
         $("status").textContent = "Detection has a problem. Trying again.";
         say(err.message, true);
@@ -534,7 +577,9 @@ function showLook(seen, visits) {
   guard(() => watchLog.note(Date.now(), markedTypes(), room))();
   areaTool.show($("layer"), areas, seen.map((pet) =>
     ({ box: pet.box, text: labelFor(pet.track, choices), sure: whoIsIt(pet.track, choices).sure })));
-  $("name-pet").hidden = !seen.length || choices.filter(canDetect).length < 2;
+  $("name-pet").hidden = !seen.length;
+  const stranger = seen.find(({ track }) => !track.asked && whoIsIt(track, choices).stranger);
+  if (stranger && $("naming").hidden) askAboutStranger(stranger);
   const now = visits.filter(isLongEnough).map((visit) => `${labelFor(visit.track, choices)} ${isResting(visit)
     ? "resting near the food" : `${PLACE[visit.type]} for ${howLong(Math.round(lengthOf(visit) / 1000))}`}`);
   $("status").textContent = now.length ? `${now.join(". ")}.` : markedTypes().length
@@ -542,24 +587,40 @@ function showLook(seen, visits) {
 }
 
 // Asks who a pet on the video is, and remembers how it looks.
-function askName(seen) {
+function askName(seen, isStranger = false) {
   const picture = seen.takePicture();
   const close = () => ($("naming").hidden = true);
   const choose = (pet) => guard(async () => {
     close();
     const missing = needsMore(pet) - 1; // this one counts too
     seen.track.confirmed = pet.id;
+    seen.track.visitor = roomPets().some(({ id }) => id === pet.id) ? null : pet; // a pet from another group
     await storage.addLooks(pet.id, describe(picture));
-    say(missing > 0
+    say(pet.id === NOT_OURS ? "Got it. The app will remember that this one isn't yours." : missing > 0
       ? `Got it. Name ${pet.name} ${missing} more time${missing === 1 ? "" : "s"}, from other angles, or add more photos.`
       : `Got it. That's ${pet.name}.`);
   });
   $("naming").replaceChildren(
     el("img", { src: picture.toDataURL("image/jpeg", 0.8), alt: "The pet to name" }),
-    el("span", {}, "Who is this?"),
-    ...roomPets().filter(canDetect).map((pet) => el("button", { onclick: choose(pet) }, pet.name)),
+    el("span", {}, isStranger ? `This ${animal()} doesn't look like any of your pets. Is it yours?` : "Who is this?"),
+    ...(isStranger ? pets : roomPets()).filter(canDetect).map((pet) => el("button", { onclick: choose(pet) }, pet.name)),
+    el("button", { onclick: choose(notOurs()) }, notOurs().name),
+    ...(isStranger ? [el("button", { onclick: () => {
+      close();
+      startNewPet(picture.toDataURL("image/jpeg", 0.8));
+    } }, "Add as a new pet")] : []),
     el("button", { className: "quiet", onclick: close }, "Cancel"));
   $("naming").hidden = false;
+}
+
+// Asks once about each stranger, even if it walks in and out of view.
+const askedAbout = [];
+function askAboutStranger(seen) {
+  seen.track.asked = true;
+  const looks = describe(seen.takePicture());
+  if (askedAbout.some((other) => isSameAnimal(looks, other))) return;
+  askedAbout.push(looks);
+  askName(seen, true);
 }
 
 $("name-pet").onclick = () => {
@@ -569,7 +630,7 @@ $("name-pet").onclick = () => {
 
 // Tapping a pet on the video does the same.
 $("video").parentElement.addEventListener("click", (event) => {
-  if (areaTool.isDrawing() || roomPets().filter(canDetect).length < 2) return;
+  if (areaTool.isDrawing()) return;
   const r = event.currentTarget.getBoundingClientRect();
   const x = (event.clientX - r.left) / r.width;
   const y = (event.clientY - r.top) / r.height;
@@ -591,15 +652,29 @@ addEventListener("pagehide", () => keepUnfinished(openVisits));
 
 async function restoreUnfinished() {
   for (const visit of await storage.takeUnfinished()) {
-    if (visit.guess === null || pets.some(({ id }) => id === visit.guess)) await storage.addVisit(visit);
+    if ([null, NOT_OURS].includes(visit.guess) || pets.some(({ id }) => id === visit.guess)) await storage.addVisit(visit);
   }
 }
 
 async function saveVisit(visit) {
   if (!roomPets().some(canDetect)) return;
-  const saving = storage.addVisit(recordOf(visit));
+  const record = recordOf(visit);
+  if (record.doubt === "stranger") strangerVisitEnd = visit.lastSeen;
+  const saving = storage.addVisit(record);
   keepUnfinished(openVisits.filter((other) => other !== visit));
   await saving;
+}
+
+let strangerVisitEnd = 0; // when a stranger was last at the food or toilet
+
+// Saves a stranger that has left, so you can still answer later or on another device.
+async function saveStranger(sighting) {
+  const record = recordOf(sighting);
+  if (record.doubt !== "stranger") return; // you already said who it was
+  const isKnown = strangerVisitEnd >= sighting.start // that visit already asks about it
+    || waitingStrangers().some((event) => isSameAnimal(event.looks, record.looks));
+  $("naming").hidden = true; // the question is in the list from now on
+  if (!isKnown) await storage.addVisit(record);
 }
 
 // A visit the way storage.js saves it.
@@ -609,8 +684,9 @@ function recordOf(visit) {
     visit.photo = visit.picture.toDataURL("image/jpeg", 0.8);
     visit.looks = looksOrNull(visit.picture);
   }
-  const { pet, sure } = whoIsIt(visit.track, roomPets());
-  const doubt = doubtAbout(visit);
+  const { pet, sure, stranger } = whoIsIt(visit.track, roomPets());
+  const isStray = pet?.id === NOT_OURS;
+  const doubt = stranger ? "stranger" : isStray ? null : doubtAbout(visit);
   return {
     pet_id: sure && !doubt ? pet.id : null, // not counted for any pet until you choose
     doubt,
@@ -689,6 +765,14 @@ $("pet-form").onsubmit = guard(async (event) => {
   $("add-pet").open = false;
   say("Pet saved.");
 });
+
+// Opens the form with a picture from the camera already in it.
+function startNewPet(photo) {
+  setPhotos([photo]);
+  $("add-pet").open = true;
+  $("pet-form").elements.name.focus();
+  $("add-pet").scrollIntoView({ block: "center" });
+}
 
 // ---------- Groups ----------
 

@@ -1,12 +1,13 @@
 // Looks at the camera twice a second and reports finished visits.
 import * as detector from "./detector.js";
-import { compare, studyPhotos } from "./recognizer.js";
+import { compare, studyPhotos, whoIsIt } from "./recognizer.js";
 import { Tracks } from "./tracks.js";
 import { VisitTracker } from "./visits.js";
 
 const LOOK_EVERY = 500; // milliseconds
 const MANY_ERRORS = 10; // one bad look is skipped, this many in a row means something is wrong
 const TRY_AGAIN = 10000;
+const ANYWHERE = { stranger: [{ x: 0, y: 0, w: 1, h: 1 }] }; // strangers matter wherever they are
 
 let current = null; // the watch in progress
 let screenLock = null;
@@ -14,9 +15,10 @@ let screenLock = null;
 export const isWatching = () => current !== null;
 
 // getAreas: () => areas.  getPets: () => your pets.  onLook: (pets, visits).  onVisit: (visit).
+// onStranger: (sighting) after an animal that doesn't look like your pets has left. It is like a visit.
 // onError: (error), after which it keeps trying by itself.
-export async function start(video, { getAreas, getPets, onLook, onVisit, onError }) {
-  const me = { tracker: new VisitTracker(onVisit) };
+export async function start(video, { getAreas, getPets, onLook, onVisit, onStranger, onError }) {
+  const me = { tracker: new VisitTracker(onVisit), strangers: new VisitTracker(onStranger) };
   const tracks = new Tracks();
   const movement = new detector.Movement();
   current = me;
@@ -39,6 +41,7 @@ export async function start(video, { getAreas, getPets, onLook, onVisit, onError
         }
         if (current !== me) return;
         me.tracker.update(now, pets, getAreas());
+        me.strangers.update(now, pets.filter(({ track }) => whoIsIt(track, getPets()).stranger), ANYWHERE);
         onLook(pets, me.tracker.active);
       }
       errors = 0;
@@ -58,11 +61,12 @@ export async function start(video, { getAreas, getPets, onLook, onVisit, onError
 
 // Visits that are still going on are saved with the time so far.
 export function stop() {
-  const { tracker } = current ?? {};
+  const { tracker, strangers } = current ?? {};
   current = null;
   screenLock?.release().catch(() => {});
   screenLock = null;
   tracker?.finish();
+  strangers?.finish();
 }
 
 // A sleeping computer can't watch. Browsers drop this when the tab is hidden, so ask again after.

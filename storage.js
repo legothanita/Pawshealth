@@ -3,6 +3,7 @@
 import { WEEK } from "./alerts.js";
 import * as cloud from "./cloud.js";
 import * as local from "./local.js";
+import { NOT_OURS } from "./recognizer.js";
 
 const MAX_LOOKS = 20; // remembered looks per pet, besides its photos
 export const MAX_PHOTOS = 12;
@@ -11,13 +12,14 @@ export const usesCloud = cloud.isSetUp;
 const store = usesCloud ? cloud : local;
 let data = { pets: [], examples: [], events: [], watches: [], groups: [] };
 
-// onChange({ pets, groups, events, watches, fresh }) runs now and after every change.
+// onChange({ pets, strays, groups, events, watches, fresh }) runs now and after every change.
 // onUser(user) runs when someone signs in or out.
 export async function open({ onChange, onUser, onProblem }) {
   const received = (latest) => {
     data = withoutDeletedGroups(latest);
     onChange({
       pets: petsWithExamples(),
+      strays: data.examples.filter((example) => example.pet_id === NOT_OURS), // views of animals that aren't yours
       groups: [...data.groups].sort((a, b) => a.created_at - b.created_at),
       events: recentEvents(),
       watches: data.watches,
@@ -95,7 +97,7 @@ export async function addPhotos(petId, images) {
 
 export const deletePhoto = (id) => store.remove("examples", id);
 
-// You said who the camera saw. Remember how it looked, and forget the oldest look if there are many.
+// You said who the camera saw. petId can be NOT_OURS. Remember how it looked, and forget the oldest look if there are many.
 export async function addLooks(petId, looks) {
   const old = data.examples
     .filter((example) => example.pet_id === petId && example.looks)
@@ -111,7 +113,8 @@ export const addEvent = ({ pet_id, type, note }) =>
 
 // A visit the camera saw. "seconds" is how long it lasted and "looks" describes the pet's appearance.
 // pet_id is null when the app isn't sure. "guess" is then its best idea, and you decide.
-// doubt is why it may not have been a meal, see visits.js. You decide then too.
+// doubt is why it may not count: "stranger" for an animal that doesn't look like your pets, otherwise see visits.js.
+// type is "eat", "toilet", or "stranger" for a stranger that didn't visit an area.
 // group_id is the group the camera was watching, or null for all pets.
 export const addVisit = ({ pet_id, guess, doubt = null, group_id, type, start, seconds, photo, looks }) =>
   store.add("events", { pet_id, guess, doubt, group_id, type, seconds, photo, looks, note: "", source: "camera", created_at: start });

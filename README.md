@@ -87,6 +87,15 @@ The name is shown on each pet. With one pet, it appears straight away. With seve
 
 The app keeps asking when two cats look too similar to be certain.
 
+### Cats that aren't yours
+
+When a cat doesn't look like any of your pets, the app shows its picture and asks if it is yours. Choose your cat's name,
+**Not our cat**, or **Add as a new pet**. The question also waits under **Last 7 days** and on the **Alerts** tab.
+Nothing it did is counted for your pets until you answer. After **Not our cat**, the app tries to recognize it next time.
+
+This needs at least 3 photos of each of your pets. A stray that looks a lot like your own cat may not be noticed. In that
+case press **Name the pet on screen**, or the name in the list, and choose **Not our cat**.
+
 What it can't do: see a pet inside a covered toilet, tell poop from pee, know whether food was really eaten (a pet sitting awake at the bowl looks the same),
 or detect animals other than cats and dogs.
 
