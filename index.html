@@ -119,9 +119,12 @@
     </section>
 
     <section class="timeline" aria-labelledby="timeline-title">
-      <h2 id="timeline-title">Last 7 days</h2>
-      <p id="unknown" hidden></p>
-      <div id="events"></div>
+      <details id="history" class="fold">
+        <summary><h2 id="timeline-title">History</h2></summary>
+        <p id="unknown" hidden></p>
+        <div id="days" role="group" aria-label="Which day to show"></div>
+        <div id="events"></div>
+      </details>
     </section>
   </main>
 

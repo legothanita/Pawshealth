@@ -30,6 +30,7 @@ let areas = storage.getAreas(room);
 let newPhotos = []; // for the pet being added
 let newGroups = [];
 const openPhotos = new Set(); // ids of pets whose photo list is open
+const closed = new Set(storage.getClosed()); // parts of the page you closed on this device
 const drafts = new Map(); // pet id -> note being typed, so redrawing never loses it
 
 // ---------- Helpers ----------
@@ -39,6 +40,17 @@ function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
   node.append(...children);
   return node;
+}
+
+// Lets a part of the page be closed and opened by its title, and remembers which.
+function makeFold(details, name) {
+  details.open = !closed.has(name);
+  details.ontoggle = () => {
+    if (details.open) closed.delete(name);
+    else closed.add(name);
+    storage.saveClosed([...closed]);
+  };
+  return details;
 }
 
 let messageTimer;
@@ -204,8 +216,10 @@ function drawPets() {
   }
   const sections = [...byGroups].map(([name, members]) => ({ name, members }));
   $("pets").replaceChildren(...(pets.length
-    ? sections.flatMap(({ name, members }) =>
-      [...(groups.length ? [el("h3", {}, name)] : []), ...members.map(petCard)])
+    ? sections.flatMap(({ name, members }) => (groups.length
+      ? [makeFold(el("details", { className: "fold" },
+        el("summary", {}, el("h3", {}, name), el("span", {}, members.length)), ...members.map(petCard)), `room ${name}`)]
+      : members.map(petCard)))
     : [el("p", { className: "empty" }, "No pets yet. Add your first one below.")]));
   if (typingFor) $("pets").querySelector(`[data-pet="${CSS.escape(typingFor)}"]`)?.focus();
 }
@@ -279,30 +293,79 @@ function visitText(event) {
 let drawnEvents = ""; // what the list shows now
 let choosingSince = 0; // when a "Which pet?" menu was opened, or 0
 
+// What the history shows: a number of days ago, "all", or "waiting" for the visits that need your answer.
+let period = 0;
+
+const BOXES = [
+  { name: "Food", types: ["eat"], none: "No food records" },
+  { name: "Toilet", types: ["toilet", "poop"], none: "No toilet records" },
+  { name: "Other cats", types: ["stranger"] }, // only shown when there are any
+];
+
+const isWaiting = (event) => event.pet_id === null;
+
+// 0 for today, 1 for yesterday. Counts midnights, not hours.
+function daysAgo(ms) {
+  const midnight = (date) => new Date(date).setHours(0, 0, 0, 0);
+  return Math.round((midnight(Date.now()) - midnight(ms)) / 86400000);
+}
+
+const periodName = (value) => ({ all: "All 7 days", waiting: "Needs your answer", 0: "Today", 1: "1 day ago" }[value] ?? `${value} days ago`);
+
+function showPeriod(value) {
+  period = value;
+  choosingSince = 0;
+  drawEvents();
+}
+
+function drawDays() {
+  const choices = [...(period === "waiting" ? ["waiting"] : []), 0, 1, 2, 3, 4, 5, 6, "all"];
+  const buttons = choices.map((value) =>
+    el("button", { ariaPressed: String(value === period), onclick: () => showPeriod(value) }, periodName(value)));
+  const { scrollLeft } = $("days");
+  $("days").replaceChildren(...buttons);
+  $("days").scrollLeft = scrollLeft;
+}
+
 // Draws the list again only if something in it changed, and not while you are choosing a pet from a menu.
 function drawEvents() {
   if (Date.now() - choosingSince < 60000) return;
   const latest = JSON.stringify([
     events.map(({ photo, looks, ...event }) => event),
     pets.map(({ id, name, species, group_ids }) => [id, name, species, group_ids]),
-    groups,
+    groups, period, new Date().toDateString(),
   ]);
   if (latest === drawnEvents) return;
   drawnEvents = latest;
+  if (period === "waiting" && !events.some(isWaiting)) period = 0; // all answered
+  drawDays();
   if (!events.length) {
     $("events").replaceChildren(el("p", { className: "empty" }, "Visits the camera sees, and anything you add with Ate or Pooped, will show up here."));
     return;
   }
+  const shown = events.filter((event) =>
+    period === "all" || (period === "waiting" ? isWaiting(event) : daysAgo(event.created_at) === period));
+  $("events").replaceChildren(...BOXES.flatMap(({ name, types, none }) => {
+    const own = shown.filter(({ type }) => types.includes(type));
+    if (!own.length && !none) return [];
+    return [makeFold(el("details", { className: "fold box" },
+      el("summary", {}, el("h3", {}, name), el("span", {}, own.length)),
+      ...(own.length ? eventList(own) : [el("p", { className: "empty" }, `${none}.`)])), `history ${name}`)];
+  }));
+}
+
+// Records under the day they belong to.
+function eventList(records) {
   const names = new Map(pets.map((pet) => [pet.id, pet.name]));
   const parts = [];
   let day;
   let list;
-  for (const event of events) {
+  for (const event of records) {
     const when = new Date(event.created_at);
     if (when.toDateString() !== day) {
       day = when.toDateString();
       list = el("ul");
-      parts.push(el("h3", {}, when.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })), list);
+      parts.push(el("h4", {}, when.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })), list);
     }
     const undo = guard(async () => {
       await storage.deleteEvent(event.id);
@@ -318,8 +381,10 @@ function drawEvents() {
         event.note ? `: ${event.note}` : ""])),
       el("button", { className: "quiet", onclick: undo }, "Delete")));
   }
-  $("events").replaceChildren(...parts);
+  return parts;
 }
+
+makeFold($("history"), "history");
 
 $("events").addEventListener("focusin", ({ target }) => (choosingSince = target.matches("select") ? Date.now() : 0));
 $("events").addEventListener("focusout", () => {
@@ -341,9 +406,11 @@ function show(latest) {
   drawPets();
   drawEvents();
   drawAlerts();
-  const unknown = events.filter((event) => event.pet_id === null).length;
+  const unknown = events.filter(isWaiting).length;
   $("unknown").hidden = !unknown;
-  $("unknown").textContent = `${unknown} ${unknown === 1 ? "visit needs" : "visits need"} your answer below. They aren't counted until you answer.`;
+  $("unknown").replaceChildren(
+    `${unknown} ${unknown === 1 ? "visit needs" : "visits need"} your answer, and nothing is counted until then. `,
+    el("button", { onclick: () => showPeriod("waiting") }, "Answer"));
   updateWatching();
   if (!restored && (fresh || pets.length)) {
     restored = true;
@@ -413,6 +480,8 @@ function strangerCard(alert) {
     el("p", {}, `${strangers.length === 1 ? "1 visit waits" : `${strangers.length} visits wait`} for your answer, and nothing is counted until then.`),
     el("div", { className: "row" }, el("button", { onclick: () => {
       openTab("home");
+      $("history").open = true;
+      showPeriod("waiting");
       $("unknown").scrollIntoView();
     } }, "Answer")));
 }

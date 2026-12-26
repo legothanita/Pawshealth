@@ -76,21 +76,21 @@ The app asks you, and counts nothing until you answer, when the pet:
 - stayed near the bowl for 30 seconds or more but kept moving around
 - stayed longer than 15 minutes
 
-Press **Mochi ate** or **Not eating** under **Last 7 days**. If an ordinary visit is wrong, press **Delete**.
+Press **Mochi ate** or **Not eating** under **History**. If an ordinary visit is wrong, press **Delete**.
 
 The name is shown on each pet. With one pet, it appears straight away. With several cats, the app has to learn who is who:
 
 - **Mochi?** with a thin box is a guess. **Mochi** with a thick box is certain.
 - Tap a cat on the video, or press **Name the pet on screen**, and choose its name.
   Each pet needs at least 3 examples, counting photos and names you gave. More is better.
-- Correcting a visit under **Last 7 days** teaches the app too.
+- Correcting a visit under **History** teaches the app too.
 
 The app keeps asking when two cats look too similar to be certain.
 
 ### Cats that aren't yours
 
 When a cat doesn't look like any of your pets, the app shows its picture and asks if it is yours. Choose your cat's name,
-**Not our cat**, or **Add as a new pet**. The question also waits under **Last 7 days** and on the **Alerts** tab.
+**Not our cat**, or **Add as a new pet**. The question also waits under **History** and on the **Alerts** tab.
 Nothing it did is counted for your pets until you answer. After **Not our cat**, the app tries to recognize it next time.
 
 This needs at least 3 photos of each of your pets. A stray that looks a lot like your own cat may not be noticed. In that
@@ -111,6 +111,14 @@ The first start downloads the detector (about 35 MB) from jsDelivr and Google. V
 The camera then only looks for pets in that group, so pets from other rooms are never suggested. With one cat in a group,
 it is named straight away. If two rooms are watched at once, use one device with a camera in each room.
 A camera set to **All pets** looks for every pet.
+
+## History
+
+**History** keeps the last 7 days, with food and toilet records in separate boxes. Choose **Today**, **1 day ago**, up to
+**6 days ago**, or **All 7 days**. Press **Answer** to see only the visits the app has a question about.
+
+Press a title, such as **History**, **Food** or a room under **My pets**, to close it. Press it again to open it. Each device
+remembers what you closed.
 
 ## Alerts
 

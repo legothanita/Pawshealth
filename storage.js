@@ -240,5 +240,16 @@ export function getDismissed() {
 
 export const saveDismissed = (dismissed) => remember("dismissed", JSON.stringify(dismissed));
 
+// Names of the parts of the page you closed on this device.
+export function getClosed() {
+  try {
+    return JSON.parse(remember("closed")) ?? [];
+  } catch {
+    return [];
+  }
+}
+
+export const saveClosed = (names) => remember("closed", JSON.stringify(names));
+
 // "dark" or "light". index.html reads it before the page is drawn.
 export const saveTheme = (theme) => remember("theme", theme);

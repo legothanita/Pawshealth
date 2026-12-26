@@ -107,9 +107,8 @@ input:not([type=file]), select { min-height: 44px; padding: 6px 10px; border: 1p
 
 .pet { padding: 16px 0; border-bottom: 1px solid var(--line); }
 .pet:first-child { padding-top: 0; }
-.pet:has(+ h3) { border-bottom: 0; }
-#pets h3 { margin: 20px 0 0; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-size: .95rem; }
-#pets h3:first-child { margin-top: 0; }
+#pets .fold .pet { padding: 16px 0; }
+#pets .fold .pet:last-child { border-bottom: 0; }
 .pet-groups { display: flex; flex-wrap: wrap; gap: 0 18px; margin-top: 6px; }
 .pet-groups label { display: flex; gap: 8px; align-items: center; min-height: 40px; min-width: 0; overflow-wrap: anywhere; cursor: pointer; font-size: .9rem; }
 .pet-groups input { flex: none; width: 20px; height: 20px; min-height: 0 !important; margin: 0; accent-color: var(--ink); }
@@ -128,6 +127,17 @@ input:not([type=file]), select { min-height: 44px; padding: 6px 10px; border: 1p
 
 details { margin-top: 14px; }
 summary { padding: 10px 0; cursor: pointer; font-weight: 600; color: var(--ink); }
+
+/* A part of the page that closes and opens when you press its title. The arrow shows which. */
+.fold { margin: 0; }
+.fold > summary { display: flex; gap: 8px; align-items: center; min-height: 44px; padding: 6px 0; list-style: none; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: 0 4px 4px auto; border: solid var(--ink); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.fold[open] > summary::after { margin-bottom: -4px; transform: rotate(-135deg); }
+.fold > summary :is(h2, h3) { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.fold > summary h3 { font-size: .95rem; }
+.fold > summary span { color: var(--muted); font-weight: 400; }
+#pets > .fold { border-bottom: 1px solid var(--line); }
 form { display: grid; gap: 12px; margin-top: 12px; justify-items: start; }
 form > label { display: grid; gap: 4px; width: 100%; }
 .photos { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -143,8 +153,17 @@ form > label { display: grid; gap: 4px; width: 100%; }
 #copy { margin-bottom: 16px; padding: 12px 16px; border-radius: 10px; background: var(--soft); }
 #copy p { margin: 0 0 10px; }
 
-#events h3 { margin: 16px 0 4px; font-size: .95rem; color: var(--muted); }
-#events h3:first-child { margin-top: 0; }
+/* The days stay on one line. On a narrow screen, swipe sideways to see the rest. */
+#days { display: flex; gap: 8px; margin: 4px -16px 12px; padding: 2px 16px; overflow-x: auto; scrollbar-width: none; }
+#days button { flex: none; }
+@media (hover: hover) { #days { flex-wrap: wrap; } } /* a mouse can't swipe */
+#days button[aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+/* Food and toilet are side by side when there is room for both. */
+#events { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 12px; align-items: start; }
+#events .box { min-width: 0; padding: 4px 14px; border: 1px solid var(--line); border-radius: 10px; }
+#events .box .empty { margin: 4px 0 12px; }
+#events h4 { margin: 12px 0 4px; font-size: .875rem; color: var(--muted); }
+#events h4:first-of-type { margin-top: 0; }
 #events ul { margin: 0; padding: 0; list-style: none; }
 /* Picture on the left, then the time above what happened. */
 #events li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
@@ -157,6 +176,7 @@ form > label { display: grid; gap: 4px; width: 100%; }
 #events .guess { min-height: 40px; margin: 6px 0 0 4px; padding: 2px 10px; }
 #events .hint { margin: 4px 0 0; }
 #events .hint ~ .guess { margin: 6px 6px 0 0; }
+#unknown button { margin-left: 4px; }
 #unknown { scroll-margin-top: 170px; /* clear of the alert bar */ margin: 0 0 12px; padding: 8px 12px; border-radius: 8px; background: var(--soft); }
 
 /* Floats over the page, so nothing jumps when it appears. */
